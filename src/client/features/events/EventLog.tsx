@@ -11,7 +11,7 @@ import {
   PhotoProgress,
   type PhotoProgressState,
 } from '../../images/PhotoProgress';
-import { ImageViewer } from '../../ui/ImageViewer';
+import { FocusedPhoto } from '../../ui/FocusedPhoto';
 import { prepareMessagePhoto } from './messagePhoto';
 import { usePageHistory } from '../../navigation/PageHistory';
 import { ScrollPagesEnd } from '../../navigation/ScrollPagesEnd';
@@ -59,36 +59,26 @@ function MessagePhoto({
   photo: NonNullable<Entry['photo']>;
   name: string;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <button
-        type="button"
-        className="event-message-photo"
-        aria-label={`Enlarge photo from ${name}`}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        <img
-          src={photo.url}
-          width={photo.width}
-          height={photo.height}
-          alt={`Photo from ${name}`}
-          loading="lazy"
-          decoding="async"
-        />
-      </button>
-      {open && (
-        <ImageViewer
-          title={`Photo from ${name}`}
-          src={photo.url}
-          alt={`Photo from ${name}`}
-          width={photo.width}
-          height={photo.height}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
+    <FocusedPhoto
+      title={`Photo from ${name}`}
+      triggerLabel={`Enlarge photo from ${name}`}
+      triggerClass="event-message-photo"
+      openingZoom={1}
+      src={photo.url}
+      alt={`Photo from ${name}`}
+      width={photo.width}
+      height={photo.height}
+    >
+      <img
+        src={photo.url}
+        width={photo.width}
+        height={photo.height}
+        alt={`Photo from ${name}`}
+        loading="lazy"
+        decoding="async"
+      />
+    </FocusedPhoto>
   );
 }
 

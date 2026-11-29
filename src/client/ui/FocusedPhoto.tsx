@@ -3,12 +3,19 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type CSSProperties,
   type ReactElement,
   type TouchList,
 } from 'react';
 import { Dialog } from './Dialog';
-import { ViewerImage } from './ImageViewer';
 
+type Photo = {
+  title: string;
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+};
 type Point = { x: number; y: number };
 type Frame = Point & { scale: number };
 type Gesture = Point & { distance: number };
@@ -56,12 +63,14 @@ export function FocusedPhoto({
   title,
   triggerLabel,
   triggerClass,
+  triggerStyle,
   openingZoom,
   ...photo
 }: {
   title: string;
   triggerLabel: string;
   triggerClass: string;
+  triggerStyle?: CSSProperties;
   openingZoom: number;
   src: string;
   alt: string;
@@ -238,6 +247,7 @@ export function FocusedPhoto({
         ref={trigger}
         type="button"
         className={triggerClass}
+        style={triggerStyle}
         aria-label={triggerLabel}
         aria-haspopup="dialog"
         aria-expanded={!!frame}
@@ -392,5 +402,57 @@ export function FocusedPhoto({
         </Dialog>
       )}
     </>
+  );
+}
+
+// Hides an incomplete photo behind loading or error status, with a retry.
+function ViewerImage({
+  title,
+  src,
+  alt,
+  width,
+  height,
+  style,
+}: Photo & { style?: CSSProperties }) {
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <div className="image-viewer" aria-busy={state === 'loading'}>
+      <img
+        key={attempt}
+        className="image-viewer-photo"
+        src={src}
+        alt={alt}
+        width={width}
+        height={height}
+        draggable={false}
+        style={{
+          ...style,
+          visibility: state === 'ready' ? 'visible' : 'hidden',
+        }}
+        onLoad={() => setState('ready')}
+        onError={() => setState('error')}
+      />
+      {state !== 'ready' && (
+        <div className="image-viewer-status">
+          {state === 'loading' ? (
+            <p role="status">{`Loading ${title.toLowerCase()}…`}</p>
+          ) : (
+            <>
+              <p role="alert">{`Could not load this ${title.toLowerCase()}.`}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setState('loading');
+                  setAttempt(attempt + 1);
+                }}
+              >
+                Retry
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

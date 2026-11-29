@@ -2322,7 +2322,7 @@ it('shows maybe guests in the row when no one is going', async () => {
   );
 });
 
-it('opens the authorized event cover in the shared photo modal and closes it', async () => {
+it('opens the authorized event cover in the shared zoomable photo viewer and closes it', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), { event: view({ counts: null }) });
   expect(
@@ -2335,6 +2335,9 @@ it('opens the authorized event cover in the shared photo modal and closes it', a
   });
   await click('Enlarge event photo');
   expect(button('Enlarge event photo').props['aria-expanded']).toBe(true);
+  expect(
+    renderer.root.findAllByProps({ className: 'photo-zoom-stage' }),
+  ).toHaveLength(1);
   const photo = renderer.root.findByProps({ className: 'image-viewer-photo' });
   expect(photo.props.src).toBe(`/media/events/${id}`);
   expect(photo.props.alt).toBe('Cover photo for Dinner');

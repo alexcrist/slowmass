@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { profileHref } from '../../navigation';
-import { ImageViewer } from '../../ui/ImageViewer';
+import { FocusedPhoto } from '../../ui/FocusedPhoto';
 import { EventDescription } from './description';
 import { EventDateIcon, EventLocationIcon } from './EventIcons';
 import { dateBadge, eventWhen } from './time';
@@ -58,39 +58,28 @@ export function PersonPhoto({
 
 // The cover's ratio also sizes it to the viewport beside wide-screen details.
 export function EventCover({ event }: { event: EventDetails }) {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <button
-        type="button"
-        className="event-photo event-photo-button"
-        style={{
-          ['--event-photo-ratio' as string]: `${event.width} / ${event.height}`,
-        }}
-        aria-label="Enlarge event photo"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        <img
-          src={event.photoUrl}
-          width={event.width}
-          height={event.height}
-          alt={`Cover photo for ${event.title}`}
-          fetchPriority="high"
-        />
-      </button>
-      {open && (
-        <ImageViewer
-          title="Event photo"
-          src={event.photoUrl}
-          alt={`Cover photo for ${event.title}`}
-          width={event.width}
-          height={event.height}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
+    <FocusedPhoto
+      title="Event photo"
+      triggerLabel="Enlarge event photo"
+      triggerClass="event-photo event-photo-button"
+      triggerStyle={{
+        ['--event-photo-ratio' as string]: `${event.width} / ${event.height}`,
+      }}
+      openingZoom={1}
+      src={event.photoUrl}
+      alt={`Cover photo for ${event.title}`}
+      width={event.width}
+      height={event.height}
+    >
+      <img
+        src={event.photoUrl}
+        width={event.width}
+        height={event.height}
+        alt={`Cover photo for ${event.title}`}
+        fetchPriority="high"
+      />
+    </FocusedPhoto>
   );
 }
 
