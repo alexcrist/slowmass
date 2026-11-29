@@ -2484,19 +2484,28 @@ a.profile-tab {
   height: auto;
   max-height: 420px;
 }
+/* The icon sits close to the field's edge and the text; the label's
+   pseudo-element keeps the 44px-wide touch target. */
 .composer-photo {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
+  width: 34px;
   height: 44px;
+  margin-left: 6px;
   color: var(--muted);
   cursor: pointer;
 }
+.composer-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0 -5px;
+}
 .composer-photo:has(:focus-visible) {
   outline: 2px solid var(--ink);
-  outline-offset: -4px;
-  border-radius: 50%;
+  outline-offset: -2px;
+  border-radius: 12px;
 }
 .composer-photo[aria-disabled] {
   cursor: default;
@@ -2509,8 +2518,31 @@ a.profile-tab {
   width: 22px;
   height: 22px;
 }
-.composer-photo + .composer-input {
+/* The visually hidden label sits between the photo button and the input. */
+.composer-photo ~ .composer-input {
   margin-left: 0;
+}
+/* On event pages the field is a rounded, translucent input surface with the
+   theme's input outline (tested at 3:1 against the surface), instead of the
+   hover fill, which reads as a colored blob over each theme's backdrop.
+   Focus makes it solid with the theme's focus color. */
+[data-event-appearance] .composer-field {
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  box-shadow: inset 0 0 0 1px var(--control-line);
+}
+[data-event-appearance] .composer-field:has(textarea:focus-visible) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+[data-event-appearance] .composer-input {
+  margin-left: 16px;
+}
+[data-event-appearance] .composer-photo ~ .composer-input {
+  margin-left: 0;
+}
+[data-event-appearance] .composer-submit {
+  padding: 0 16px;
 }
 .composer-attachment {
   grid-column: -2 / -1;
