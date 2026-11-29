@@ -1,5 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { followVisualViewport, viewportShift } from './viewport-shift';
+import {
+  followVisualViewport,
+  overscrolled,
+  viewportShift,
+} from './viewport-shift';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -27,13 +31,24 @@ function fakeWindow(phone: boolean) {
   });
   const media = Object.assign(new EventTarget(), { matches: phone });
   const frames: FrameRequestCallback[] = [];
+  const page = { scrollY: 0 };
   vi.stubGlobal('window', {
     visualViewport: viewport,
     innerHeight: 760,
+    get scrollY() {
+      return page.scrollY;
+    },
     matchMedia: () => media,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   });
+  // The document stands in for a text field losing focus.
+  const document = Object.assign(new EventTarget(), {
+    documentElement: { scrollHeight: 3000 },
+    matches: () => true,
+  });
+  vi.stubGlobal('document', document);
+  const closeKeyboard = () => document.dispatchEvent(new Event('focusout'));
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
     frames.push(callback),
   );
@@ -46,13 +61,15 @@ function fakeWindow(phone: boolean) {
     },
   } as unknown as HTMLElement;
   const settle = () => frames.splice(0).forEach((frame) => frame(0));
-  return { viewport, properties, element, settle };
+  return { viewport, properties, element, settle, page, closeKeyboard };
 }
 
 it('re-anchors the phone bar when the keyboard leaves a stuck offset, then clears it', () => {
-  const { viewport, properties, element, settle } = fakeWindow(true);
+  const { viewport, properties, element, settle, closeKeyboard } =
+    fakeWindow(true);
   const stop = followVisualViewport(element);
   expect(properties.has('--viewport-shift')).toBe(false);
+  closeKeyboard();
   viewport.offsetTop = 178;
   viewport.dispatchEvent(new Event('resize'));
   settle();
@@ -61,6 +78,7 @@ it('re-anchors the phone bar when the keyboard leaves a stuck offset, then clear
   viewport.dispatchEvent(new Event('scroll'));
   settle();
   expect(properties.has('--viewport-shift')).toBe(false);
+  closeKeyboard();
   viewport.offsetTop = 178;
   viewport.dispatchEvent(new Event('resize'));
   settle();
@@ -75,4 +93,39 @@ it('never shifts the desktop sidebar', () => {
   viewport.dispatchEvent(new Event('resize'));
   settle();
   expect(properties.has('--viewport-shift')).toBe(false);
+});
+
+it('detects overscroll past either end of the page', () => {
+  expect(overscrolled(0, 760, 3000)).toBe(false);
+  expect(overscrolled(2240, 760, 3000)).toBe(false);
+  expect(overscrolled(-40, 760, 3000)).toBe(true);
+  expect(overscrolled(2300, 760, 3000)).toBe(true);
+});
+
+it('keeps the bar still while overscrolling or scrolling without a keyboard', () => {
+  const { viewport, properties, element, settle, page, closeKeyboard } =
+    fakeWindow(true);
+  followVisualViewport(element);
+  // Rubber-band past the bottom moves the visual viewport down.
+  page.scrollY = 2320;
+  viewport.offsetTop = 80;
+  viewport.dispatchEvent(new Event('scroll'));
+  settle();
+  expect(properties.has('--viewport-shift')).toBe(false);
+  // The same offset without a keyboard having closed is ignored too.
+  page.scrollY = 1200;
+  viewport.dispatchEvent(new Event('scroll'));
+  settle();
+  expect(properties.has('--viewport-shift')).toBe(false);
+  // After the keyboard closes, an overscroll holds the corrected position.
+  closeKeyboard();
+  viewport.offsetTop = 178;
+  viewport.dispatchEvent(new Event('resize'));
+  settle();
+  expect(properties.get('--viewport-shift')).toBe('178px');
+  page.scrollY = 2320;
+  viewport.offsetTop = 260;
+  viewport.dispatchEvent(new Event('scroll'));
+  settle();
+  expect(properties.get('--viewport-shift')).toBe('178px');
 });
