@@ -2785,6 +2785,20 @@ a.profile-tab {
 .event-title-row:has(.editable) {
   margin-bottom: 16px;
 }
+/* In the details card, the date and the times stack, and the times sit side
+   by side; both need 16px so neighboring outlines never meet, and the card
+   row gap grows to match. */
+.event-when-text:has(.editable) {
+  gap: 16px;
+  padding-block: 6px;
+}
+.event-information:has(.editable) {
+  gap: 20px;
+}
+.event-time-parts:has(.editable) {
+  column-gap: 16px;
+  row-gap: 16px;
+}
 /* The hidden copy grows the field with wrapping, like the comment composer. */
 .inline-field {
   display: grid;
