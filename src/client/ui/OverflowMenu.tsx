@@ -20,10 +20,13 @@ function focusChoice(
 }
 export function OverflowMenu({
   label,
+  visibleLabel,
   items,
   disabled = false,
 }: {
   label: string;
+  // Text shown beside the icon; `label` must contain it.
+  visibleLabel?: string;
   items: Item[];
   disabled?: boolean;
 }) {
@@ -143,6 +146,7 @@ export function OverflowMenu({
           <circle cx="12" cy="12" r="1.7" />
           <circle cx="12" cy="19" r="1.7" />
         </svg>
+        {visibleLabel && <span aria-hidden="true">{visibleLabel}</span>}
       </button>
       {open && (
         <div

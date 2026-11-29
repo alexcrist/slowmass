@@ -12,7 +12,7 @@ export type EventPreviewDetails = {
 };
 
 // What someone sees before they can see the event's details: the event
-// page's heading card with its cover, title, and date. The caller supplies
+// page's opening with only its cover, title, and date. The caller supplies
 // the cover's contents.
 export function EventPreviewSummary({
   title,
@@ -28,19 +28,17 @@ export function EventPreviewSummary({
   children: ReactNode;
 }) {
   return (
-    <div className="event-summary event-details">
-      <div className="event-card event-heading-card">
-        <div
-          className="event-photo event-preview-photo"
-          style={{ ['--event-photo-ratio' as string]: `${width} / ${height}` }}
-        >
-          {children}
-        </div>
-        <div className="event-title-row">
-          <h1 className="event-title">{title}</h1>
-        </div>
-        <p className="event-when">{date}</p>
+    <div className="event-summary event-details event-heading">
+      <div
+        className="event-photo event-preview-photo"
+        style={{ ['--event-photo-ratio' as string]: `${width} / ${height}` }}
+      >
+        {children}
       </div>
+      <div className="event-title-row">
+        <h1 className="event-title">{title}</h1>
+      </div>
+      <p className="event-when">{date}</p>
     </div>
   );
 }

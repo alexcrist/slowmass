@@ -19,6 +19,38 @@ import type { Answer, EventView } from './types';
 
 const linkToken = /^[a-zA-Z0-9]{48}$/;
 
+function EditIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />
+    </svg>
+  );
+}
+
+function BlastIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1ZM17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12" />
+    </svg>
+  );
+}
+
 // An event's one URL carries its link. Opening it records the link version for
 // this member, then shows the event; internal links use the event ID. A member
 // who hasn't named themselves sees only the preview, with the `join` form.
@@ -201,6 +233,7 @@ export function EventPage({
   const managing = event.viewer.isHost && !event.cancelled;
   const deleting = event.viewer.isCreator;
   const sharing = managing && Boolean(url);
+  const hostControls = managing || deleting;
   return (
     <article className="event">
       <EventTheme appearance={event.appearance} />
@@ -209,63 +242,6 @@ export function EventPage({
         hosts={event.hosts}
         onAddToCalendar={
           event.cancelled ? undefined : () => setDialog('calendar')
-        }
-        actions={
-          (managing || deleting) && (
-            <div className="event-actions">
-              {sharing && (
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Share event link"
-                  aria-haspopup="dialog"
-                  onClick={() => setDialog('link')}
-                >
-                  <MailIcon />
-                </button>
-              )}
-              {(managing || deleting) && (
-                <OverflowMenu
-                  label="Event options"
-                  disabled={busy}
-                  items={[
-                    ...(managing
-                      ? [
-                          {
-                            label: 'Edit event',
-                            onSelect: () => {
-                              location.hash = eventHref(id, 'edit');
-                            },
-                          },
-                          {
-                            label: 'Invite people',
-                            onSelect: () => setDialog('link'),
-                          },
-                          {
-                            label: 'Send update blast',
-                            onSelect: () => setDialog('update-blast'),
-                          },
-                          {
-                            label: 'Cancel event',
-                            danger: true,
-                            onSelect: () => setDialog('cancel'),
-                          },
-                        ]
-                      : []),
-                    ...(deleting
-                      ? [
-                          {
-                            label: 'Delete event',
-                            danger: true,
-                            onSelect: () => setDialog('delete'),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-              )}
-            </div>
-          )
         }
       />
       <div className="event-details">
@@ -297,8 +273,10 @@ export function EventPage({
           // Until the member answers, the choices stay in reach at the
           // bottom of the screen while they read the details.
           <section
-            className="event-card event-rsvp"
-            data-pending={event.viewer.response === null || undefined}
+            className="event-section event-rsvp"
+            data-pending={
+              (!hostControls && event.viewer.response === null) || undefined
+            }
             aria-labelledby={`rsvp-${id}`}
           >
             <h2 id={`rsvp-${id}`}>
@@ -311,14 +289,14 @@ export function EventPage({
             />
           </section>
         ) : (
-          <p className="event-card">Answers are closed.</p>
+          <p className="event-section">Answers are closed.</p>
         )}
         {failure && !dialog && <p role="alert">{failure}</p>}
         {updateBlastsSent > 0 && <p role="status">Update blast sent.</p>}
         {event.counts ? (
           <>
             <section
-              className="event-card event-guests"
+              className="event-section event-guests"
               aria-labelledby={`guests-${id}`}
             >
               <EventGuests
@@ -330,7 +308,7 @@ export function EventPage({
               />
             </section>
             <section
-              className="event-card event-activity"
+              className="event-section event-activity"
               aria-labelledby={`activity-${id}`}
             >
               <h2 id={`activity-${id}`}>Activity</h2>
@@ -343,7 +321,7 @@ export function EventPage({
           </>
         ) : (
           <section
-            className="event-card event-guests-locked"
+            className="event-section event-guests-locked"
             aria-labelledby={`guests-${id}`}
           >
             <h2 id={`guests-${id}`}>
@@ -357,6 +335,71 @@ export function EventPage({
           </section>
         )}
       </div>
+      {hostControls && (
+        // Where guests see the unanswered RSVP bar, hosts keep their controls.
+        <div className="event-host-bar" role="group" aria-label="Host controls">
+          {managing && (
+            <button
+              type="button"
+              aria-label="Edit event"
+              onClick={() => {
+                location.hash = eventHref(id, 'edit');
+              }}
+            >
+              <EditIcon />
+              <span aria-hidden="true">Edit</span>
+            </button>
+          )}
+          {sharing && (
+            <button
+              type="button"
+              aria-label="Invite people"
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => setDialog('link')}
+            >
+              <MailIcon />
+              <span aria-hidden="true">Invite</span>
+            </button>
+          )}
+          {managing && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => setDialog('update-blast')}
+            >
+              <BlastIcon />
+              Send blast
+            </button>
+          )}
+          <OverflowMenu
+            label="More event options"
+            visibleLabel="More"
+            disabled={busy}
+            items={[
+              ...(managing
+                ? [
+                    {
+                      label: 'Cancel event',
+                      danger: true,
+                      onSelect: () => setDialog('cancel'),
+                    },
+                  ]
+                : []),
+              ...(deleting
+                ? [
+                    {
+                      label: 'Delete event',
+                      danger: true,
+                      onSelect: () => setDialog('delete'),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
+      )}
       {dialog === 'link' && sharing && url && (
         <EventLinkDialog url={url} onClose={closeDialog} />
       )}

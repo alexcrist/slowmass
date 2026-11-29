@@ -345,114 +345,109 @@ export function EventForm({
         </fieldset>
         <div className="event">
           <div className="event-details event-heading">
-            <div className="event-card event-heading-card">
-              <div className="event-cover-frame">
-                <div
-                  className="event-photo event-cover-editor"
-                  style={{
-                    ['--event-photo-ratio' as string]: coverSize
-                      ? `${coverSize.width} / ${coverSize.height}`
-                      : '4 / 3',
-                  }}
-                >
-                  <input
-                    id="event-photo"
-                    className="visually-hidden"
-                    type="file"
-                    accept={PHOTO_ACCEPT}
-                    aria-label={
-                      photoPreview ? 'Change cover photo' : 'Add cover photo'
+            <div
+              className="event-photo event-cover-editor"
+              style={{
+                ['--event-photo-ratio' as string]: coverSize
+                  ? `${coverSize.width} / ${coverSize.height}`
+                  : '4 / 3',
+              }}
+            >
+              <input
+                id="event-photo"
+                className="visually-hidden"
+                type="file"
+                accept={PHOTO_ACCEPT}
+                aria-label={
+                  photoPreview ? 'Change cover photo' : 'Add cover photo'
+                }
+                disabled={busy}
+                onChange={(change) => {
+                  const selected = change.target.files?.[0];
+                  change.target.value = '';
+                  if (selected) setEditing({ file: selected, crop: fullPhoto });
+                }}
+              />
+              <label htmlFor="event-photo" className="event-cover-choose">
+                {photoPreview ? (
+                  <img
+                    src={photoPreview}
+                    alt={
+                      preview
+                        ? 'Selected cover photo preview'
+                        : 'Current event cover photo'
                     }
-                    disabled={busy}
-                    onChange={(change) => {
-                      const selected = change.target.files?.[0];
-                      change.target.value = '';
-                      if (selected)
-                        setEditing({ file: selected, crop: fullPhoto });
+                    width={preview ? undefined : event?.width}
+                    height={preview ? undefined : event?.height}
+                    onLoad={(load) => {
+                      if (preview)
+                        setPreviewSize({
+                          width: load.currentTarget.naturalWidth,
+                          height: load.currentTarget.naturalHeight,
+                        });
                     }}
                   />
-                  <label htmlFor="event-photo" className="event-cover-choose">
-                    {photoPreview ? (
-                      <img
-                        src={photoPreview}
-                        alt={
-                          preview
-                            ? 'Selected cover photo preview'
-                            : 'Current event cover photo'
-                        }
-                        width={preview ? undefined : event?.width}
-                        height={preview ? undefined : event?.height}
-                        onLoad={(load) => {
-                          if (preview)
-                            setPreviewSize({
-                              width: load.currentTarget.naturalWidth,
-                              height: load.currentTarget.naturalHeight,
-                            });
-                        }}
-                      />
-                    ) : (
-                      <span className="event-cover-empty">
-                        <CoverIcon />
-                        <strong>Add cover photo</strong>
-                      </span>
-                    )}
-                  </label>
-                  {photoPreview && !busy && (
-                    <span className="photo-edit-actions">
-                      {file && preview && (
-                        <button
-                          type="button"
-                          className="photo-edit-action"
-                          onClick={() => setEditing(source)}
-                        >
-                          Adjust crop
-                        </button>
-                      )}
-                      <label
-                        htmlFor="event-photo"
-                        className="photo-edit-action"
-                        aria-hidden="true"
-                      >
-                        Change cover
-                      </label>
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="event-title-row">
-                <h2 className="event-title">
-                  <InlineField
-                    id="event-title"
-                    aria-label="Title"
-                    placeholder="Event title"
-                    required
-                    maxLength={120}
-                    value={title}
-                    disabled={busy}
-                    onChange={(change) =>
-                      changed(setTitle)(oneLine(change.target.value))
-                    }
-                  />
-                </h2>
-              </div>
-              {hosts.length > 0 && (
-                <div className="event-edit-hosts">
-                  <EventHostRow hosts={hosts} linked={false} />
-                  {event && (
+                ) : (
+                  <span className="event-cover-empty">
+                    <CoverIcon />
+                    <strong>Add cover photo</strong>
+                  </span>
+                )}
+              </label>
+              {photoPreview && !busy && (
+                <span className="photo-edit-actions">
+                  {file && preview && (
                     <button
                       type="button"
-                      className="compact-button"
-                      disabled={busy}
-                      aria-haspopup="dialog"
-                      onClick={() => setHostsOpen(true)}
+                      className="photo-edit-action"
+                      onClick={() => setEditing(source)}
                     >
-                      Add hosts
+                      Adjust crop
                     </button>
                   )}
-                </div>
+                  <label
+                    htmlFor="event-photo"
+                    className="photo-edit-action"
+                    aria-hidden="true"
+                  >
+                    Change cover
+                  </label>
+                </span>
               )}
             </div>
-            <div className="event-card event-information">
+            <div className="event-title-row">
+              <h2 className="event-title">
+                <InlineField
+                  id="event-title"
+                  aria-label="Title"
+                  placeholder="Event title"
+                  required
+                  maxLength={120}
+                  value={title}
+                  disabled={busy}
+                  onChange={(change) =>
+                    changed(setTitle)(oneLine(change.target.value))
+                  }
+                />
+              </h2>
+            </div>
+            {hosts.length > 0 && (
+              <div className="event-edit-hosts">
+                <EventHostRow hosts={hosts} linked={false} />
+                {event && (
+                  <button
+                    type="button"
+                    className="compact-button"
+                    disabled={busy}
+                    aria-haspopup="dialog"
+                    onClick={() => setHostsOpen(true)}
+                  >
+                    Add hosts
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="event-information">
               <div className="event-detail-row event-when">
                 <DateBadge at={day} timeZone={timeZone} />
                 <span className="event-when-text">

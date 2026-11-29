@@ -547,7 +547,6 @@ it('moves appearance out of the event menu and themes the edit page until naviga
   await reply(pending(`/api/events/${id}`), { event });
   await reply(pending(`/api/events/${id}/guests`), { items: [], next: null });
   await reply(pending(`/api/events/${id}/activity`), { items: [], next: null });
-  await click('Event options');
   expect(visibleText()).not.toContain('Appearance');
   await click('Edit event');
   await act(async () => window.dispatchEvent(new Event('hashchange')));
@@ -585,7 +584,7 @@ it('restores ordinary app styling on navigation and uses the next event’s own 
   });
   expect(rootStyle('--heading-font')).toContain('Fraunces');
   expect(
-    renderer.root.findAllByProps({ 'aria-label': 'Event options' }),
+    renderer.root.findAllByProps({ 'aria-label': 'Host controls' }),
   ).toHaveLength(0);
   await act(async () => {
     location.hash = '#settings';
@@ -880,7 +879,7 @@ it('opens an event from its URL, then shows guests only after answering', async 
   );
   expect(visibleText()).toContain('RSVP to see who’s going');
   expect(
-    renderer.root.findAllByProps({ 'aria-label': 'Share event link' }),
+    renderer.root.findAllByProps({ 'aria-label': 'Invite people' }),
   ).toHaveLength(0);
   expect(visibleText()).toContain('Guests');
   expect(
@@ -933,7 +932,7 @@ it('opens an event from its URL, then shows guests only after answering', async 
   expect(button('Going').props.disabled).toBe(true);
   expect(visibleText()).toContain('Guests');
   expect(
-    renderer.root.findAllByProps({ 'aria-label': 'Share event link' }),
+    renderer.root.findAllByProps({ 'aria-label': 'Invite people' }),
   ).toHaveLength(0);
 });
 
@@ -1246,8 +1245,7 @@ it.each([true, false])(
       items: [],
       next: null,
     });
-    await click('Event options');
-    await click('Send update blast');
+    await click('Send blast');
     expect(visibleText()).toContain(
       '1 person who answered and the other hosts',
     );
@@ -1324,8 +1322,7 @@ it.each([true, false])(
 it('starts a new update blast attempt when its message changes after failure', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
-  await click('Event options');
-  await click('Send update blast');
+  await click('Send blast');
   const fieldId = renderer.root.findByType('dialog').findByType('textarea')
     .props.id;
   await type(fieldId, 'First update');
@@ -1356,12 +1353,13 @@ it.each([
   async (overrides) => {
     await mount(createElement(EventPage, { id, linkProfiles: true }));
     await reply(pending(`/api/events/${id}`), { event: view(overrides) });
-    if (overrides.viewer.isCreator) await click('Event options');
+    if (overrides.viewer.isCreator) await click('More event options');
     else
       expect(
-        renderer.root.findAllByProps({ 'aria-label': 'Event options' }),
+        renderer.root.findAllByProps({ 'aria-label': 'Host controls' }),
       ).toHaveLength(0);
     expect(visibleText()).not.toContain('Send update blast');
+    expect(visibleText()).not.toContain('Send blast');
   },
 );
 
@@ -1376,7 +1374,7 @@ it.each([
     await reply(pending(`/api/events/${id}`), {
       event: view({ viewer: host, ...state }),
     });
-    await click('Event options');
+    await click('More event options');
     if (state.cancelled)
       expect(
         renderer.root.findAllByProps({ role: 'menuitem' }).map(labelText),
@@ -1400,7 +1398,7 @@ it('excludes deletion from co-host controls', async () => {
   await reply(pending(`/api/events/${id}`), {
     event: view({ viewer: { ...host, isCreator: false } }),
   });
-  await click('Event options');
+  await click('More event options');
   expect(visibleText()).toContain('Cancel event');
   expect(visibleText()).not.toContain('Delete event');
 });
@@ -1411,7 +1409,7 @@ it('blocks duplicate deletion, preserves failures for retry, and returns to Even
   await reply(pending(`/api/events/${id}`), {
     event: view({ viewer: host, cancelled: true }),
   });
-  await click('Event options');
+  await click('More event options');
   await click('Delete event');
   const confirm = button('Delete event');
   await act(async () => {
@@ -1438,7 +1436,7 @@ it('blocks duplicate deletion, preserves failures for retry, and returns to Even
 it('does not redirect after leaving while deletion is pending', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
-  await click('Event options');
+  await click('More event options');
   await click('Delete event');
   await click('Delete event');
   const request = pending(`/api/events/${id}`, 'DELETE');
@@ -1461,7 +1459,6 @@ it.each([
     await mount(createElement(EventPage, { id, linkProfiles: true }));
     await reply(pending(`/api/events/${id}`), { event: view({ viewer }) });
     expect(visibleText()).not.toContain('Share link');
-    await click('Event options');
     expect(visibleText()).not.toContain('Edit hosts');
     await click('Invite people');
     expect(visibleText()).toContain(
@@ -1479,7 +1476,7 @@ it.each([
     vi.stubGlobal('navigator', { standalone: false });
     await mount(createElement(EventPage, { id, linkProfiles: true }));
     await reply(pending(`/api/events/${id}`), { event: view({ viewer }) });
-    await click('Share event link');
+    await click('Invite people');
     await click('Copy');
     expect(visibleText()).toContain('Couldn’t copy the link.');
   },
@@ -1710,7 +1707,7 @@ it('asks invited members to accept hosting', async () => {
     /Alice Avery\s+invited you to co-host\. Co-hosts are shown to everyone with the link\./,
   );
   expect(
-    renderer.root.findAllByProps({ 'aria-label': 'Share event link' }),
+    renderer.root.findAllByProps({ 'aria-label': 'Invite people' }),
   ).toHaveLength(0);
   await click('Accept co-host invitation');
   const accepted = pending(`/api/events/${id}/hosting`);
@@ -1718,7 +1715,37 @@ it('asks invited members to accept hosting', async () => {
   await reply(accepted, { ok: true });
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
   expect(visibleText()).not.toContain('invited you to co-host');
-  expect(button('Share event link')).toBeDefined();
+  expect(button('Invite people')).toBeDefined();
+});
+
+it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  await reply(pending(`/api/events/${id}`), {
+    event: view({ viewer: host, counts: null }),
+  });
+  const bar = renderer.root.findByProps({ 'aria-label': 'Host controls' });
+  expect(
+    bar.findAllByType('button').map((item) => item.props['aria-label']),
+  ).toEqual(['Edit event', 'Invite people', undefined, 'More event options']);
+  expect(labelText(bar.findAllByType('button')[2])).toBe('Send blast');
+  const rsvp = renderer.root.findByProps({
+    className: 'event-section event-rsvp',
+  });
+  expect(rsvp.props['data-pending']).toBeUndefined();
+  await act(async () => renderer.unmount());
+
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  await reply(pending(`/api/events/${id}`), {
+    event: view({ counts: null }),
+  });
+  expect(
+    renderer.root.findAllByProps({ 'aria-label': 'Host controls' }),
+  ).toHaveLength(0);
+  expect(
+    renderer.root.findByProps({ className: 'event-section event-rsvp' }).props[
+      'data-pending'
+    ],
+  ).toBe(true);
 });
 
 it('puts the message composer below the event activity', async () => {
@@ -2432,47 +2459,43 @@ async function selectSetupPhoto() {
 }
 
 it.each([false, true])(
-  'offers calendar providers below the location, beneath the crowned hosts (complete profile: %s)',
+  'offers calendar providers from the date row, beneath the crowned hosts (complete profile: %s)',
   async (linkProfiles) => {
     await mount(createElement(EventPage, { id, linkProfiles }));
     await reply(pending(`/api/events/${id}`), {
       event: view({ counts: null }),
     });
     const info = renderer.root.findByProps({
-      className: 'event-card event-information',
+      className: 'event-information',
     });
     const children = info.children.filter(
       (child): child is ReactTestInstance => typeof child !== 'string',
     );
-    const locationIndex = children.findIndex(
-      (child) => child.props.className === 'event-detail-row event-location',
+    // Add to calendar ends the date row; the location links to maps below it.
+    const when = renderer.root.findByProps({
+      className: 'event-detail-row event-when',
+    });
+    expect(when.children.at(-1)).toBe(button('Add to calendar'));
+    expect(children.at(-1)?.type).toBe('a');
+    expect(children.at(-1)?.props.className).toBe(
+      'event-detail-row event-location',
     );
-    expect(children[locationIndex].type).toBe('a');
-    expect(children[locationIndex].props.href).toBe(
+    expect(children.at(-1)?.props.href).toBe(
       'https://www.google.com/maps/search/?api=1&query=1%20Main%20St',
     );
-    expect(children[locationIndex + 1]).toBe(button('Add to calendar'));
-    expect(children).toHaveLength(locationIndex + 2);
-    // The crowned hosts close the heading card, just above the details card.
+    // The crowned hosts sit just above the date and location rows.
     const heading = renderer.root.findByProps({
       className: 'event-details event-heading',
     });
     const parts = heading.children.filter(
       (child): child is ReactTestInstance => typeof child !== 'string',
     );
-    const card = parts[parts.indexOf(info) - 1];
-    expect(card.props.className).toBe('event-card event-heading-card');
-    const cardParts = card.children.filter(
-      (child): child is ReactTestInstance => typeof child !== 'string',
-    );
-    expect(cardParts.at(-1)?.type).toBe(EventHostRow);
-    const hosts = cardParts.at(-1)!.findByProps({
+    expect(parts[parts.indexOf(info) - 1].type).toBe(EventHostRow);
+    const hosts = parts[parts.indexOf(info) - 1].findByProps({
       className: 'event-hosts',
     });
     // The description follows as a note signed by the one host.
-    const quote = renderer.root.findByProps({
-      className: 'event-card event-quote',
-    });
+    const quote = renderer.root.findByProps({ className: 'event-quote' });
     expect(parts[parts.indexOf(info) + 1].findByType('figure')).toBe(quote);
     expect(labelText(quote)).toContain('Bring a dish');
     expect(labelText(quote.findByType('figcaption'))).toBe('From Alice');
@@ -2514,7 +2537,7 @@ it.each([false, true])(
   },
 );
 
-it('keeps the calendar action in the details card below multiple hosts when there is no location', async () => {
+it('keeps the calendar action on the date row below multiple hosts when there is no location', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), {
     event: view({
@@ -2531,18 +2554,16 @@ it('keeps the calendar action in the details card below multiple hosts when ther
   expect(
     renderer.root.findAllByProps({ className: 'event-host-crown' }),
   ).toHaveLength(1);
-  const info = renderer.root.findByProps({
-    className: 'event-card event-information',
+  const info = renderer.root.findByProps({ className: 'event-information' });
+  const when = renderer.root.findByProps({
+    className: 'event-detail-row event-when',
   });
-  expect(info.children.at(-1)).toBe(button('Add to calendar'));
+  expect(info.children).toEqual([when]);
+  expect(when.children.at(-1)).toBe(button('Add to calendar'));
   const heading = renderer.root.findByProps({
     className: 'event-details event-heading',
   });
-  const card = renderer.root.findByProps({
-    className: 'event-card event-heading-card',
-  });
-  expect(card.children.at(-1)).toBe(renderer.root.findByType(EventHostRow));
-  expect(heading.children.indexOf(card)).toBe(
+  expect(heading.children.indexOf(renderer.root.findByType(EventHostRow))).toBe(
     heading.children.indexOf(info) - 1,
   );
   expect(labelText(renderer.root.findByType('figcaption'))).toBe(

@@ -57,8 +57,8 @@ export function PersonPhoto({
   );
 }
 
-// The cover tops the heading card at its full width; a tall cover is cropped
-// to keep the title in view, and enlarging it shows the whole photo.
+// The cover leads the page at the column's full width; a tall cover is
+// cropped to keep the title in view, and enlarging it shows the whole photo.
 function EventCover({ event }: { event: EventDetails }) {
   return (
     <FocusedPhoto
@@ -157,8 +157,8 @@ export function DateBadge({
   );
 }
 
-// The description reads as a note from the hosts: its own lighter card with a
-// quote mark on the top edge, signed by the hosts.
+// The description reads as a note from the hosts: a large quote mark in the
+// heading face, the text, and the hosts' signature.
 export function EventQuote({
   hosts,
   children,
@@ -167,19 +167,10 @@ export function EventQuote({
   children: ReactNode;
 }) {
   return (
-    <figure className="event-card event-quote">
-      <svg
-        className="event-quote-mark"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M7 7h4v4c0 2.5-1.5 4-4 5M15 7h4v4c0 2.5-1.5 4-4 5" />
-      </svg>
+    <figure className="event-quote">
+      <span className="event-quote-mark" aria-hidden="true">
+        “
+      </span>
       <blockquote>{children}</blockquote>
       <figcaption>
         {hosts.length > 0 && (
@@ -204,16 +195,16 @@ export function EventQuote({
   );
 }
 
+// The page's opening, set directly on the theme's backdrop: the cover, the
+// title and hosts, the date (with Add to calendar) and location, then the
+// description.
 export function EventSummary({
   event,
   hosts,
-  actions,
   onAddToCalendar,
 }: {
   event: EventDetails;
   hosts: Host[];
-  // Controls on the cover's corner, such as the host's menu.
-  actions?: ReactNode;
   onAddToCalendar?: () => void;
 }) {
   const when = eventWhen(event);
@@ -225,23 +216,39 @@ export function EventSummary({
       ) : (
         event.over && <p className="event-notice">This event is over.</p>
       )}
-      <div className="event-card event-heading-card">
-        <div className="event-cover-frame">
-          <EventCover event={event} />
-          {actions}
-        </div>
-        <div className="event-title-row">
-          <h2 className="event-title">{event.title}</h2>
-        </div>
-        {hosts.length > 0 && <EventHostRow hosts={hosts} linked />}
+      <EventCover event={event} />
+      <div className="event-title-row">
+        <h2 className="event-title">{event.title}</h2>
       </div>
-      <div className="event-card event-information">
+      {hosts.length > 0 && <EventHostRow hosts={hosts} linked />}
+      <div className="event-information">
         <div className="event-detail-row event-when">
           <DateBadge at={event.startsAt} timeZone={event.timeZone} />
           <span className="event-when-text">
             <strong>{when.date}</strong>
             <span>{when.time}</span>
           </span>
+          {onAddToCalendar && (
+            <button
+              type="button"
+              className="event-calendar-button"
+              aria-label="Add to calendar"
+              aria-haspopup="dialog"
+              onClick={onAddToCalendar}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M16 3v4M8 3v4M3 11h18M19 15v8M15 19h8" />
+              </svg>
+            </button>
+          )}
         </div>
         {maps && (
           <a
@@ -260,27 +267,6 @@ export function EventSummary({
               <span className="visually-hidden">, open in maps</span>
             </span>
           </a>
-        )}
-        {onAddToCalendar && (
-          <button
-            type="button"
-            className="event-calendar-button"
-            aria-haspopup="dialog"
-            onClick={onAddToCalendar}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M16 3v4M8 3v4M3 11h18M19 15v8M15 19h8" />
-            </svg>
-            Add to calendar
-          </button>
         )}
       </div>
       {event.description && (
