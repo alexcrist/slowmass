@@ -2092,6 +2092,7 @@ it('Profile navigates home from another member and Settings hides empty blocked 
     'Edit profile',
     'Invite to slowmass',
     'Notifications',
+    'Report a bug',
     'Sign out',
     'Delete account',
   ]);
