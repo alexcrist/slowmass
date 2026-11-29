@@ -2242,22 +2242,60 @@ a.profile-tab {
   font-size: 18px;
   white-space: pre-wrap;
 }
-/* Until the member answers, the RSVP card stays in reach above the bottom
-   navigation (or the screen's bottom edge on desktop) while they read. */
+/* Until the member answers, the RSVP card stays in reach while they read:
+   pinned above the phone's bottom navigation, with room left below the page
+   so it never covers the last content, and sticky at the desktop column's
+   bottom (sticky alone can't lift it past the phone cover above its card). */
 .event-rsvp > h2 {
   margin: 0 0 12px;
   font-size: 18px;
   text-align: center;
 }
 .event-rsvp[data-pending] {
-  position: sticky;
-  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   z-index: 2;
-  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
   box-shadow: 0 12px 40px rgb(0 0 0 / 22%);
+}
+@media (max-width: 899px) {
+  .event-rsvp[data-pending] {
+    position: fixed;
+    left: max(16px, (100% - 608px) / 2);
+    right: max(16px, (100% - 608px) / 2);
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+  .event:has(.event-rsvp[data-pending]) {
+    padding-bottom: 104px;
+  }
+  /* Pinned, the card is a compact bar: the heading stays for assistive
+     technology, and each emoji sits beside its label. */
+  .event-rsvp[data-pending] {
+    padding: 8px;
+    border-radius: 18px;
+  }
+  .event-rsvp[data-pending] > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .event-rsvp[data-pending] .event-answers {
+    gap: 6px;
+  }
+  .event-rsvp[data-pending] .event-answer {
+    flex-direction: row;
+    gap: 6px;
+    min-height: 52px;
+    border-radius: 12px;
+  }
+  .event-rsvp[data-pending] .event-answer-emoji {
+    font-size: 22px;
+  }
 }
 @media (min-width: 900px) {
   .event-rsvp[data-pending] {
+    position: sticky;
     bottom: 16px;
   }
 }
@@ -2479,24 +2517,27 @@ a.profile-tab {
   margin: 0;
 }
 .composer-photo-preview {
-  position: relative;
   display: grid;
   justify-items: start;
 }
-.composer-photo-preview > img {
+.composer-photo-thumb {
+  position: relative;
+  display: block;
+}
+.composer-photo-thumb > img {
   display: block;
   max-width: 160px;
   max-height: 160px;
   border-radius: 12px;
   object-fit: cover;
 }
-.composer-photo-preview > .icon-button {
+.composer-photo-thumb > .icon-button {
   position: absolute;
-  top: -10px;
-  left: 130px;
+  top: -12px;
+  right: -12px;
   border-radius: 50%;
 }
-.composer-photo-preview > .icon-button::before {
+.composer-photo-thumb > .icon-button::before {
   content: '';
   position: absolute;
   inset: 8px;
@@ -2504,7 +2545,7 @@ a.profile-tab {
   border-radius: 50%;
   background: var(--ink);
 }
-.composer-photo-preview > .icon-button svg {
+.composer-photo-thumb > .icon-button svg {
   width: 16px;
   height: 16px;
   color: var(--paper);

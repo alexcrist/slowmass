@@ -366,28 +366,30 @@ export function EventLog({
             <p role="status">Preparing photo…</p>
           ) : draft ? (
             <div className="composer-photo-preview">
-              <img src={draft.preview} alt="Photo to post" />
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Remove photo"
-                disabled={busy}
-                onClick={() => {
-                  setDraft(null);
-                  setMessageId(crypto.randomUUID());
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
+              <span className="composer-photo-thumb">
+                <img src={draft.preview} alt="Photo to post" />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Remove photo"
+                  disabled={busy}
+                  onClick={() => {
+                    setDraft(null);
+                    setMessageId(crypto.randomUUID());
+                  }}
                 >
-                  <path d="M6 6l12 12M18 6 6 18" />
-                </svg>
-              </button>
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </span>
               {progress && <PhotoProgress progress={progress} />}
             </div>
           ) : null
