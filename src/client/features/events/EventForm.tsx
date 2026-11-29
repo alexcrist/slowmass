@@ -32,7 +32,7 @@ import { EventAppearanceDialog } from './EventAppearanceDialog';
 import { EventTheme } from './EventTheme';
 import { EventLocationIcon } from './EventIcons';
 import { EventHosts } from './EventHosts';
-import { DateBadge, EventHostRow } from './EventSummary';
+import { DateBadge, EventHostRow, EventQuote } from './EventSummary';
 
 function nextDay(date: string) {
   const [year, month, day] = date.split('-').map(Number);
@@ -344,78 +344,81 @@ export function EventForm({
           </button>
         </fieldset>
         <div className="event">
-          <div
-            className="event-photo event-cover-editor"
-            style={{
-              ['--event-photo-ratio' as string]: coverSize
-                ? `${coverSize.width} / ${coverSize.height}`
-                : '4 / 3',
-            }}
-          >
-            <input
-              id="event-photo"
-              className="visually-hidden"
-              type="file"
-              accept={PHOTO_ACCEPT}
-              aria-label={
-                photoPreview ? 'Change cover photo' : 'Add cover photo'
-              }
-              disabled={busy}
-              onChange={(change) => {
-                const selected = change.target.files?.[0];
-                change.target.value = '';
-                if (selected) setEditing({ file: selected, crop: fullPhoto });
-              }}
-            />
-            <label htmlFor="event-photo" className="event-cover-choose">
-              {photoPreview ? (
-                <img
-                  src={photoPreview}
-                  alt={
-                    preview
-                      ? 'Selected cover photo preview'
-                      : 'Current event cover photo'
-                  }
-                  width={preview ? undefined : event?.width}
-                  height={preview ? undefined : event?.height}
-                  onLoad={(load) => {
-                    if (preview)
-                      setPreviewSize({
-                        width: load.currentTarget.naturalWidth,
-                        height: load.currentTarget.naturalHeight,
-                      });
+          <div className="event-details event-heading">
+            <div className="event-card event-heading-card">
+              <div className="event-cover-frame">
+                <div
+                  className="event-photo event-cover-editor"
+                  style={{
+                    ['--event-photo-ratio' as string]: coverSize
+                      ? `${coverSize.width} / ${coverSize.height}`
+                      : '4 / 3',
                   }}
-                />
-              ) : (
-                <span className="event-cover-empty">
-                  <CoverIcon />
-                  <strong>Add cover photo</strong>
-                </span>
-              )}
-            </label>
-            {photoPreview && !busy && (
-              <span className="photo-edit-actions">
-                {file && preview && (
-                  <button
-                    type="button"
-                    className="photo-edit-action"
-                    onClick={() => setEditing(source)}
-                  >
-                    Adjust crop
-                  </button>
-                )}
-                <label
-                  htmlFor="event-photo"
-                  className="photo-edit-action"
-                  aria-hidden="true"
                 >
-                  Change cover
-                </label>
-              </span>
-            )}
-          </div>
-          <div className="event-main">
-            <div className="event-details event-heading">
+                  <input
+                    id="event-photo"
+                    className="visually-hidden"
+                    type="file"
+                    accept={PHOTO_ACCEPT}
+                    aria-label={
+                      photoPreview ? 'Change cover photo' : 'Add cover photo'
+                    }
+                    disabled={busy}
+                    onChange={(change) => {
+                      const selected = change.target.files?.[0];
+                      change.target.value = '';
+                      if (selected)
+                        setEditing({ file: selected, crop: fullPhoto });
+                    }}
+                  />
+                  <label htmlFor="event-photo" className="event-cover-choose">
+                    {photoPreview ? (
+                      <img
+                        src={photoPreview}
+                        alt={
+                          preview
+                            ? 'Selected cover photo preview'
+                            : 'Current event cover photo'
+                        }
+                        width={preview ? undefined : event?.width}
+                        height={preview ? undefined : event?.height}
+                        onLoad={(load) => {
+                          if (preview)
+                            setPreviewSize({
+                              width: load.currentTarget.naturalWidth,
+                              height: load.currentTarget.naturalHeight,
+                            });
+                        }}
+                      />
+                    ) : (
+                      <span className="event-cover-empty">
+                        <CoverIcon />
+                        <strong>Add cover photo</strong>
+                      </span>
+                    )}
+                  </label>
+                  {photoPreview && !busy && (
+                    <span className="photo-edit-actions">
+                      {file && preview && (
+                        <button
+                          type="button"
+                          className="photo-edit-action"
+                          onClick={() => setEditing(source)}
+                        >
+                          Adjust crop
+                        </button>
+                      )}
+                      <label
+                        htmlFor="event-photo"
+                        className="photo-edit-action"
+                        aria-hidden="true"
+                      >
+                        Change cover
+                      </label>
+                    </span>
+                  )}
+                </div>
+              </div>
               <div className="event-title-row">
                 <h2 className="event-title">
                   <InlineField
@@ -448,119 +451,117 @@ export function EventForm({
                   )}
                 </div>
               )}
-              <div className="event-card event-information">
-                <div className="event-detail-row event-when">
-                  <DateBadge at={day} timeZone={timeZone} />
-                  <span className="event-when-text">
+            </div>
+            <div className="event-card event-information">
+              <div className="event-detail-row event-when">
+                <DateBadge at={day} timeZone={timeZone} />
+                <span className="event-when-text">
+                  <PickerField
+                    id="event-date"
+                    type="date"
+                    aria-label="Date"
+                    required
+                    value={date}
+                    disabled={busy}
+                    onChange={(change) => changed(setDate)(change.target.value)}
+                  >
+                    <strong
+                      className={dateText ? undefined : 'event-placeholder'}
+                    >
+                      {dateText ?? 'Choose a date'}
+                    </strong>
+                  </PickerField>
+                  <span className="event-time-parts">
                     <PickerField
-                      id="event-date"
-                      type="date"
-                      aria-label="Date"
+                      id="event-start"
+                      type="time"
+                      aria-label="Start time"
                       required
-                      value={date}
+                      value={startTime}
                       disabled={busy}
                       onChange={(change) =>
-                        changed(setDate)(change.target.value)
+                        changed(setStartTime)(change.target.value)
                       }
                     >
-                      <strong
-                        className={dateText ? undefined : 'event-placeholder'}
-                      >
-                        {dateText ?? 'Choose a date'}
-                      </strong>
-                    </PickerField>
-                    <span className="event-time-parts">
-                      <PickerField
-                        id="event-start"
-                        type="time"
-                        aria-label="Start time"
-                        required
-                        value={startTime}
-                        disabled={busy}
-                        onChange={(change) =>
-                          changed(setStartTime)(change.target.value)
-                        }
-                      >
-                        {startTime ? (
-                          clockTime(startTime)
-                        ) : (
-                          <span className="event-placeholder">
-                            Choose a start time
-                          </span>
-                        )}
-                      </PickerField>
-                      {startTime && (
-                        <>
-                          <span aria-hidden="true">–</span>
-                          <PickerField
-                            id="event-end"
-                            type="time"
-                            aria-label="End time (optional)"
-                            value={endTime}
-                            disabled={busy}
-                            onChange={(change) =>
-                              changed(setEndTime)(change.target.value)
-                            }
-                          >
-                            {endTime ? (
-                              <>
-                                {clockTime(endTime)}
-                                {endsNextDay(startTime, endTime) && (
-                                  <span className="event-placeholder">
-                                    {' '}
-                                    next day
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="event-placeholder">
-                                End time
-                              </span>
-                            )}
-                          </PickerField>
-                          {zone && <span>{zone}</span>}
-                          {endTime && (
-                            <button
-                              type="button"
-                              className="icon-button event-clear-time"
-                              aria-label="Remove end time"
-                              disabled={busy}
-                              onClick={() => changed(setEndTime)('')}
-                            >
-                              <svg
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                              >
-                                <path d="M6 6l12 12M18 6 6 18" />
-                              </svg>
-                            </button>
-                          )}
-                        </>
+                      {startTime ? (
+                        clockTime(startTime)
+                      ) : (
+                        <span className="event-placeholder">
+                          Choose a start time
+                        </span>
                       )}
-                    </span>
+                    </PickerField>
+                    {startTime && (
+                      <>
+                        <span aria-hidden="true">–</span>
+                        <PickerField
+                          id="event-end"
+                          type="time"
+                          aria-label="End time (optional)"
+                          value={endTime}
+                          disabled={busy}
+                          onChange={(change) =>
+                            changed(setEndTime)(change.target.value)
+                          }
+                        >
+                          {endTime ? (
+                            <>
+                              {clockTime(endTime)}
+                              {endsNextDay(startTime, endTime) && (
+                                <span className="event-placeholder">
+                                  {' '}
+                                  next day
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="event-placeholder">End time</span>
+                          )}
+                        </PickerField>
+                        {zone && <span>{zone}</span>}
+                        {endTime && (
+                          <button
+                            type="button"
+                            className="icon-button event-clear-time"
+                            aria-label="Remove end time"
+                            disabled={busy}
+                            onClick={() => changed(setEndTime)('')}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                            >
+                              <path d="M6 6l12 12M18 6 6 18" />
+                            </svg>
+                          </button>
+                        )}
+                      </>
+                    )}
                   </span>
-                </div>
-                <p className="event-detail-row event-location">
-                  <span className="event-detail-icon">
-                    <EventLocationIcon />
-                  </span>
-                  <InlineField
-                    id="event-location"
-                    aria-label="Location"
-                    placeholder="Add a location"
-                    maxLength={300}
-                    value={location}
-                    disabled={busy}
-                    onChange={(change) =>
-                      changed(setLocation)(oneLine(change.target.value))
-                    }
-                  />
-                </p>
+                </span>
               </div>
+              <p className="event-detail-row event-location">
+                <span className="event-detail-icon">
+                  <EventLocationIcon />
+                </span>
+                <InlineField
+                  id="event-location"
+                  aria-label="Location"
+                  placeholder="Add a location"
+                  maxLength={300}
+                  value={location}
+                  disabled={busy}
+                  onChange={(change) =>
+                    changed(setLocation)(oneLine(change.target.value))
+                  }
+                />
+              </p>
+            </div>
+            <EventQuote hosts={hosts}>
               <p className="event-description">
                 <InlineField
                   id="event-description"
@@ -575,22 +576,22 @@ export function EventForm({
                   }
                 />
               </p>
-            </div>
-            <div className="event-details">
-              {busy && <PhotoProgress progress={progress} />}
-              {error && (
-                <p role="alert" className="error-message">
-                  {error}
-                </p>
-              )}
-              <div className="editor-actions">
-                <button type="button" disabled={busy} onClick={onCancel}>
-                  Cancel
-                </button>
-                <button className="primary-button" disabled={busy}>
-                  {busy ? 'Saving…' : event ? 'Save' : 'Create event'}
-                </button>
-              </div>
+            </EventQuote>
+          </div>
+          <div className="event-details">
+            {busy && <PhotoProgress progress={progress} />}
+            {error && (
+              <p role="alert" className="error-message">
+                {error}
+              </p>
+            )}
+            <div className="editor-actions">
+              <button type="button" disabled={busy} onClick={onCancel}>
+                Cancel
+              </button>
+              <button className="primary-button" disabled={busy}>
+                {busy ? 'Saving…' : event ? 'Save' : 'Create event'}
+              </button>
             </div>
           </div>
         </div>

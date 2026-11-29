@@ -57,8 +57,9 @@ export function PersonPhoto({
   );
 }
 
-// The cover's ratio also sizes it to the viewport beside wide-screen details.
-export function EventCover({ event }: { event: EventDetails }) {
+// The cover tops the heading card at its full width; a tall cover is cropped
+// to keep the title in view, and enlarging it shows the whole photo.
+function EventCover({ event }: { event: EventDetails }) {
   return (
     <FocusedPhoto
       title="Event photo"
@@ -156,6 +157,53 @@ export function DateBadge({
   );
 }
 
+// The description reads as a note from the hosts: its own lighter card with a
+// quote mark on the top edge, signed by the hosts.
+export function EventQuote({
+  hosts,
+  children,
+}: {
+  hosts: Host[];
+  children: ReactNode;
+}) {
+  return (
+    <figure className="event-card event-quote">
+      <svg
+        className="event-quote-mark"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M7 7h4v4c0 2.5-1.5 4-4 5M15 7h4v4c0 2.5-1.5 4-4 5" />
+      </svg>
+      <blockquote>{children}</blockquote>
+      <figcaption>
+        {hosts.length > 0 && (
+          <span className="event-quote-hosts" aria-hidden="true">
+            {hosts.map((host) => (
+              <PersonPhoto
+                key={host.handle}
+                name={host.displayName}
+                src={
+                  host.hasAvatar
+                    ? `/media/avatar/${encodeURIComponent(host.handle)}`
+                    : null
+                }
+                size={24}
+              />
+            ))}
+          </span>
+        )}
+        {hosts.length === 1 ? `From ${hosts[0].displayName}` : 'From the hosts'}
+      </figcaption>
+    </figure>
+  );
+}
+
 export function EventSummary({
   event,
   hosts,
@@ -164,7 +212,7 @@ export function EventSummary({
 }: {
   event: EventDetails;
   hosts: Host[];
-  // Controls shown beside the title, such as the host's menu.
+  // Controls on the cover's corner, such as the host's menu.
   actions?: ReactNode;
   onAddToCalendar?: () => void;
 }) {
@@ -177,11 +225,16 @@ export function EventSummary({
       ) : (
         event.over && <p className="event-notice">This event is over.</p>
       )}
-      <div className="event-title-row">
-        <h2 className="event-title">{event.title}</h2>
-        {actions}
+      <div className="event-card event-heading-card">
+        <div className="event-cover-frame">
+          <EventCover event={event} />
+          {actions}
+        </div>
+        <div className="event-title-row">
+          <h2 className="event-title">{event.title}</h2>
+        </div>
+        {hosts.length > 0 && <EventHostRow hosts={hosts} linked />}
       </div>
-      {hosts.length > 0 && <EventHostRow hosts={hosts} linked />}
       <div className="event-card event-information">
         <div className="event-detail-row event-when">
           <DateBadge at={event.startsAt} timeZone={event.timeZone} />
@@ -230,7 +283,11 @@ export function EventSummary({
           </button>
         )}
       </div>
-      {event.description && <EventDescription text={event.description} />}
+      {event.description && (
+        <EventQuote hosts={hosts}>
+          <EventDescription text={event.description} />
+        </EventQuote>
+      )}
     </div>
   );
 }

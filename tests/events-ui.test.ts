@@ -2453,17 +2453,29 @@ it.each([false, true])(
     );
     expect(children[locationIndex + 1]).toBe(button('Add to calendar'));
     expect(children).toHaveLength(locationIndex + 2);
-    // The crowned hosts sit under the title, just above the details card.
+    // The crowned hosts close the heading card, just above the details card.
     const heading = renderer.root.findByProps({
       className: 'event-details event-heading',
     });
     const parts = heading.children.filter(
       (child): child is ReactTestInstance => typeof child !== 'string',
     );
-    expect(parts[parts.indexOf(info) - 1].type).toBe(EventHostRow);
-    const hosts = parts[parts.indexOf(info) - 1].findByProps({
+    const card = parts[parts.indexOf(info) - 1];
+    expect(card.props.className).toBe('event-card event-heading-card');
+    const cardParts = card.children.filter(
+      (child): child is ReactTestInstance => typeof child !== 'string',
+    );
+    expect(cardParts.at(-1)?.type).toBe(EventHostRow);
+    const hosts = cardParts.at(-1)!.findByProps({
       className: 'event-hosts',
     });
+    // The description follows as a note signed by the one host.
+    const quote = renderer.root.findByProps({
+      className: 'event-card event-quote',
+    });
+    expect(parts[parts.indexOf(info) + 1].findByType('figure')).toBe(quote);
+    expect(labelText(quote)).toContain('Bring a dish');
+    expect(labelText(quote.findByType('figcaption'))).toBe('From Alice');
     expect(hosts.findByType('svg').props['aria-hidden']).toBe('true');
     expect(hosts.children[0]).toBe(hosts.findByType('svg'));
     const before = requests.length;
@@ -2526,8 +2538,15 @@ it('keeps the calendar action in the details card below multiple hosts when ther
   const heading = renderer.root.findByProps({
     className: 'event-details event-heading',
   });
-  expect(heading.children.indexOf(renderer.root.findByType(EventHostRow))).toBe(
+  const card = renderer.root.findByProps({
+    className: 'event-card event-heading-card',
+  });
+  expect(card.children.at(-1)).toBe(renderer.root.findByType(EventHostRow));
+  expect(heading.children.indexOf(card)).toBe(
     heading.children.indexOf(info) - 1,
+  );
+  expect(labelText(renderer.root.findByType('figcaption'))).toBe(
+    'From the hosts',
   );
   await act(async () => renderer.unmount());
 });

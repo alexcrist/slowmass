@@ -1867,9 +1867,6 @@ img.composer-avatar {
 .event-join-form {
   padding-inline: var(--event-inset, 32px);
 }
-:is(.event-preview-shell, .event-join) .event-title {
-  margin: 20px 0 8px;
-}
 /* The join screen matches the signed-out preview's column. */
 .member-content.event-join {
   width: min(520px, 100%);
@@ -1977,23 +1974,58 @@ a.profile-tab {
   container-type: inline-size;
   overflow-wrap: anywhere;
 }
-/* The cover is the event's poster: rounded, lifted off the backdrop. */
+/* The heading card leads the page: the cover across its full width, then the
+   title and hosts. It stacks above the cards after it so the host options
+   menu, which opens over the cover, is never painted beneath them. */
+.event-heading-card {
+  position: relative;
+  z-index: 1;
+  padding: 0 0 20px;
+}
+.event-cover-frame {
+  position: relative;
+}
+/* The cover takes the card's top corners inside its outline. A tall cover is
+   cropped to keep the title in view; enlarging it shows the whole photo. */
 .event-photo {
   width: 100%;
-  max-height: 200cqw;
-  border-radius: 20px;
+  max-height: 70dvh;
+  border-radius: 19px 19px 0 0;
+  border-bottom: 1px solid var(--card-line, var(--line));
   background: var(--hover);
   overflow: hidden;
-  box-shadow:
-    0 20px 50px rgb(0 0 0 / 28%),
-    0 0 0 1px var(--card-line, var(--line));
 }
 .event-photo img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  background: var(--paper);
+  object-fit: cover;
+}
+.event-heading-card > :is(.event-hosts, .event-edit-hosts, .event-when) {
+  margin: 0;
+  padding-inline: 16px;
+}
+/* Host controls float on the cover's corner, legible over any photo. */
+.event-cover-frame > .event-actions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  gap: 6px;
+}
+.event-cover-frame > .event-actions .icon-button {
+  width: 44px;
+  border-radius: 50%;
+  background: var(--overlay);
+  color: var(--viewer-ink);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 30%);
+  backdrop-filter: blur(8px);
+}
+.event-cover-frame > .event-actions .icon-button:enabled:hover {
+  background: var(--image-overlay);
+}
+.event-cover-frame > .event-actions .icon-button:focus-visible {
+  outline: 2px solid var(--viewer-ink);
+  outline-offset: 2px;
 }
 .event-photo-button {
   display: block;
@@ -2028,37 +2060,17 @@ a.profile-tab {
   border: 1px solid var(--card-line, var(--line));
   font-weight: 600;
 }
-/* Title and hosts are centered under the poster, as on an invitation. */
+/* Title and hosts are centered under the cover, as on an invitation. */
 .event-heading {
   display: grid;
 }
-/* Phones keep the title at full width with the host actions centered under
-   it; wider screens pin the actions at the title's right. */
 .event-title-row {
-  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin: 24px 0 10px;
+  justify-content: center;
+  margin: 20px 16px 10px;
   text-align: center;
 }
-@media (min-width: 900px) {
-  .event-title-row {
-    flex-direction: row;
-    justify-content: center;
-    gap: 12px;
-  }
-  .event-title-row:has(.event-actions) {
-    padding-inline: 92px;
-  }
-  .event-title-row > .event-actions {
-    position: absolute;
-    top: 0;
-    right: 0;
-  }
-}
-.event-summary .event-details {
+.event-summary {
   text-align: center;
 }
 .event-title {
@@ -2240,9 +2252,53 @@ a.profile-tab {
   font-size: 15px;
 }
 .event-description {
-  margin: 4px 0 20px;
+  margin: 0;
   font-size: 18px;
+  line-height: 1.45;
   white-space: pre-wrap;
+}
+/* The description reads as a note from the hosts: a lighter card with a
+   quote mark on its top edge, signed below. The extra top margin clears the
+   mark. */
+.event-details > .event-quote {
+  position: relative;
+  margin: 28px 0 16px;
+  padding: 22px 16px 16px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+.event-quote-mark {
+  position: absolute;
+  top: -15px;
+  left: 18px;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--card-line, var(--line));
+  color: var(--detail);
+}
+.event-quote > blockquote {
+  margin: 0;
+}
+.event-quote > figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.event-quote-hosts {
+  display: flex;
+}
+.event-quote-hosts > * + * {
+  margin-left: -6px;
+}
+.event-quote-hosts > :is(.event-person-photo, .event-person-initial) {
+  box-shadow: 0 0 0 2px var(--surface);
+  font-size: 11px;
 }
 /* Until the member answers, the RSVP card stays in reach while they read:
    pinned above the phone's bottom navigation, with room left below the page
@@ -3073,58 +3129,17 @@ a.profile-tab {
 .post-compose .editor-actions {
   margin-top: 0;
 }
-/* Phones inset event content past the side accents, and the cover sits
-   centered, narrower than the text, capped so tall covers stay in view. */
+/* Phones inset event content past the side accents. */
 @media (max-width: 899px) {
   .photo-screen .event-details,
   .photo-screen .event-appearance-controls {
     padding-inline: var(--event-inset, 32px);
   }
-  .photo-screen .event > .event-photo,
-  .event-summary > .event-photo {
-    width: min(100% - 96px, 60dvh * var(--event-photo-ratio));
-    margin-inline: auto;
-  }
 }
-/* Wide screens keep the details at feed width and pin the cover beside them,
-   scaled down to fit the viewport below the 48px content offset. */
+/* Wide screens keep the whole page in one column at feed width. */
 @media (min-width: 900px) {
   .event-title {
     font-size: 50px;
-  }
-}
-@media (min-width: 1100px) {
-  /* The member app sits inside the 640px account column; widen both. */
-  .account-section:has(
-    .member-content.photo-screen:is(
-        [data-page='event'],
-        [data-page='new-event']
-      )
-  ),
-  .member-content.photo-screen:is(
-      [data-page='event'],
-      [data-page='new-event']
-    ) {
-    max-width: 1120px;
-  }
-  .event {
-    display: grid;
-    grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
-    column-gap: 48px;
-    align-items: start;
-  }
-  .event > .event-photo {
-    grid-area: 1 / 2;
-    position: sticky;
-    top: 48px;
-    width: min(100%, (100dvh - 96px) * var(--event-photo-ratio));
-    max-height: none;
-  }
-  .event-main {
-    grid-area: 1 / 1;
-  }
-  .event-main > .event-details:first-child > :first-child {
-    margin-top: 0;
   }
 }
 
