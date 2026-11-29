@@ -1748,7 +1748,7 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   ).toBe(true);
 });
 
-it('puts the message composer below the event activity', async () => {
+it('puts the message composer above the event activity', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), {
     event: view({ viewer: { ...host, response: 'going' } }),
@@ -1766,10 +1766,10 @@ it('puts the message composer below the event activity', async () => {
     .findAll((node) => typeof node.type === 'string')
     .filter((node) => node.type === 'p' || node.type === 'form')
     .map((node) => node.type);
-  expect(order.indexOf('p')).toBeLessThan(order.indexOf('form'));
+  expect(order.indexOf('form')).toBeLessThan(order.indexOf('p'));
 });
 
-it('shows older event activity on request and rereads it after posting', async () => {
+it('shows older event activity through the fallback button and rereads it after posting', async () => {
   const entry = (key: string, body: string) => ({
     key,
     kind: 'message',

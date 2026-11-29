@@ -128,7 +128,6 @@ export function EventLog({
     path: (cursor) =>
       `/api/events/${id}/activity${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
     identify,
-    automatic: false,
   });
   const { items, loading, revalidate, update } = pages;
   const [body, setBody] = useState('');
@@ -239,71 +238,8 @@ export function EventLog({
   }
   return (
     <>
-      {loading && !items && <p role="status">Loading activity…</p>}
-      {!loading && items?.length === 0 && <p>No activity yet.</p>}
-      <ul className="comment-list event-log">
-        {items?.map((entry) => (
-          <li key={entry.key} className="comment-row">
-            <PersonPhoto
-              name={entry.displayName}
-              profileHandle={entry.hasAvatar ? entry.handle : undefined}
-              src={guestPhoto(entry)}
-              size={32}
-            />
-            <div>
-              {entry.blast && (
-                <p className="event-blast-label">
-                  {entry.audience
-                    ? `Update blast · Sent to ${audienceLabel(entry.audience)}`
-                    : 'Update blast'}
-                </p>
-              )}
-              <EntryText entry={entry}>
-                <GuestName guest={entry} linkProfiles={linkProfiles} />
-                {entryText(entry)}
-                {entry.status && (
-                  <span aria-hidden="true">{answerEmoji[entry.status]}</span>
-                )}
-                {entry.kind === 'message' && entry.body}
-              </EntryText>
-              {entry.photo && (
-                <MessagePhoto photo={entry.photo} name={entry.displayName} />
-              )}
-              <div className="comment-meta">
-                <RelativeTime timestamp={entry.createdAt} />
-                {entry.canDelete && (
-                  <button
-                    type="button"
-                    className="comment-delete"
-                    aria-label="Delete message"
-                    title="Delete message"
-                    aria-haspopup="dialog"
-                    disabled={busy}
-                    onClick={() => setDeleting(entry)}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <ScrollPagesEnd
-        pages={pages}
-        loading="Loading more activity…"
-        more="Show more activity"
-      />
+      {/* Newest first, so the message box leads: a posted message appears
+          right below it, with no scrolling past older activity. */}
       <Composer
         label="Write a message"
         placeholder={draft ? 'Add a caption…' : 'Write a message…'}
@@ -384,6 +320,71 @@ export function EventLog({
             </div>
           ) : null
         }
+      />
+      {loading && !items && <p role="status">Loading activity…</p>}
+      {!loading && items?.length === 0 && <p>No activity yet.</p>}
+      <ul className="comment-list event-log">
+        {items?.map((entry) => (
+          <li key={entry.key} className="comment-row">
+            <PersonPhoto
+              name={entry.displayName}
+              profileHandle={entry.hasAvatar ? entry.handle : undefined}
+              src={guestPhoto(entry)}
+              size={32}
+            />
+            <div>
+              {entry.blast && (
+                <p className="event-blast-label">
+                  {entry.audience
+                    ? `Update blast · Sent to ${audienceLabel(entry.audience)}`
+                    : 'Update blast'}
+                </p>
+              )}
+              <EntryText entry={entry}>
+                <GuestName guest={entry} linkProfiles={linkProfiles} />
+                {entryText(entry)}
+                {entry.status && (
+                  <span aria-hidden="true">{answerEmoji[entry.status]}</span>
+                )}
+                {entry.kind === 'message' && entry.body}
+              </EntryText>
+              {entry.photo && (
+                <MessagePhoto photo={entry.photo} name={entry.displayName} />
+              )}
+              <div className="comment-meta">
+                <RelativeTime timestamp={entry.createdAt} />
+                {entry.canDelete && (
+                  <button
+                    type="button"
+                    className="comment-delete"
+                    aria-label="Delete message"
+                    title="Delete message"
+                    aria-haspopup="dialog"
+                    disabled={busy}
+                    onClick={() => setDeleting(entry)}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ScrollPagesEnd
+        pages={pages}
+        loading="Loading more activity…"
+        more="Show more activity"
       />
       {failure && !deleting && <p role="alert">{failure}</p>}
       {deleting && (
