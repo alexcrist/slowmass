@@ -60,7 +60,8 @@ export function OverflowMenu({
       const navigation = document
         .querySelector('.app-navigation')
         ?.getBoundingClientRect();
-      if (navigation) bottom = Math.min(bottom, navigation.top - 8);
+      // The bar is hidden (zero-sized) while a text field has focus.
+      if (navigation?.height) bottom = Math.min(bottom, navigation.top - 8);
     }
     bottom = Math.max(top, bottom);
     panel.style.maxWidth = `${Math.max(0, right - left)}px`;

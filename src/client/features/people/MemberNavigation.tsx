@@ -1,7 +1,8 @@
-import type { MouseEvent } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { currentRoute, profileHref } from '../../navigation';
 import { SettingsIcon } from '../../navigation/SettingsIcon';
 import type { Profile } from './ProfileForm';
+import { followVisualViewport } from './viewport-shift';
 
 const activityPath =
   'M20 5c-3-3-6-1-8 1-2-2-5-4-8-1-4 4 1 9 8 15 7-6 12-11 8-15Z';
@@ -55,8 +56,13 @@ export function MemberNavigation({
   unreadCount: number | null;
   onReselect: () => void;
 }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(
+    () => (ref.current ? followVisualViewport(ref.current) : undefined),
+    [],
+  );
   return (
-    <nav className="app-navigation" aria-label="Main navigation">
+    <nav ref={ref} className="app-navigation" aria-label="Main navigation">
       <a
         className="site-name nav-brand"
         href="#feed"

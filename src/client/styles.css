@@ -1604,6 +1604,34 @@ img.composer-avatar {
   text-align: center;
 }
 @media (max-width: 899px) {
+  /* followVisualViewport sets the shift when iOS leaves the visual viewport
+     offset after the keyboard closes. */
+  .app-navigation {
+    transform: translateY(var(--viewport-shift, 0px));
+  }
+  /* Typing hides the bar, as in native apps, so it never rides on the
+     keyboard or covers the field being edited. */
+  .member-shell:has(
+      :is(
+        textarea,
+        [contenteditable]:not([contenteditable='false']),
+        input:not(
+          [type='button'],
+          [type='checkbox'],
+          [type='color'],
+          [type='file'],
+          [type='hidden'],
+          [type='image'],
+          [type='radio'],
+          [type='range'],
+          [type='reset'],
+          [type='submit']
+        )
+      ):focus
+    )
+    .app-navigation {
+    display: none;
+  }
   .profile-header {
     padding: 16px;
   }
