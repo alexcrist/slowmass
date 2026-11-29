@@ -157,8 +157,9 @@ export function DateBadge({
   );
 }
 
-// The description reads as a note from the hosts: a large quote mark in the
-// heading face, the text, and the hosts' signature.
+// The description reads as a note from the hosts: a filled quotation mark
+// (an icon, so it reads clearly in every heading face), the text, and the
+// hosts' signature.
 export function EventQuote({
   hosts,
   children,
@@ -168,9 +169,14 @@ export function EventQuote({
 }) {
   return (
     <figure className="event-quote">
-      <span className="event-quote-mark" aria-hidden="true">
-        “
-      </span>
+      <svg
+        className="event-quote-mark"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        fill="currentColor"
+      >
+        <path d="M10 6C6.7 7.3 4.5 10 4.5 13.5V18h6v-6H7.5c.2-2 1.4-3.6 3.3-4.6L10 6Zm9 0c-3.3 1.3-5.5 4-5.5 7.5V18h6v-6h-3c.2-2 1.4-3.6 3.3-4.6L19 6Z" />
+      </svg>
       <blockquote>{children}</blockquote>
       <figcaption>
         {hosts.length > 0 && (

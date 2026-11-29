@@ -2207,22 +2207,21 @@ a.profile-tab {
   line-height: 1.45;
   white-space: pre-wrap;
 }
-/* The description reads as a note from the hosts: a large quote mark in the
-   heading face and color, the text, and the hosts' signature. */
+/* The description reads as a note from the hosts: a filled quotation mark
+   in the detail color beside the text's first line, then the hosts'
+   signature. */
 .event-quote {
   position: relative;
   margin: 28px 0 0;
-  padding-left: 32px;
+  padding-left: 42px;
 }
 .event-quote-mark {
   position: absolute;
-  top: -12px;
-  left: -2px;
+  top: -2px;
+  left: -3px;
+  width: 34px;
+  height: 34px;
   color: var(--detail);
-  font-family: var(--heading-font);
-  font-size: 56px;
-  font-weight: 700;
-  line-height: 1;
 }
 .event-quote > blockquote {
   margin: 0;
