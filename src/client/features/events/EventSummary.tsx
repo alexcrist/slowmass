@@ -3,6 +3,7 @@ import { profileHref } from '../../navigation';
 import { FocusedPhoto } from '../../ui/FocusedPhoto';
 import { EventDescription } from './description';
 import { EventDateIcon, EventLocationIcon } from './EventIcons';
+import { mapsLink } from './maps';
 import { dateBadge, eventWhen } from './time';
 import {
   answerEmoji,
@@ -168,6 +169,7 @@ export function EventSummary({
   onAddToCalendar?: () => void;
 }) {
   const when = eventWhen(event);
+  const maps = event.location ? mapsLink(event.location, navigator) : null;
   return (
     <div className="event-details event-heading">
       {event.cancelled ? (
@@ -188,13 +190,23 @@ export function EventSummary({
             <span>{when.time}</span>
           </span>
         </div>
-        {event.location && (
-          <p className="event-detail-row event-location">
+        {maps && (
+          <a
+            className="event-detail-row event-location"
+            href={maps.href}
+            {...(maps.newTab && {
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            })}
+          >
             <span className="event-detail-icon">
               <EventLocationIcon />
             </span>
-            <span>{event.location}</span>
-          </p>
+            <span>
+              {event.location}
+              <span className="visually-hidden">, open in maps</span>
+            </span>
+          </a>
         )}
         {onAddToCalendar && (
           <button

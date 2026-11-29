@@ -2447,6 +2447,10 @@ it.each([false, true])(
     const locationIndex = children.findIndex(
       (child) => child.props.className === 'event-detail-row event-location',
     );
+    expect(children[locationIndex].type).toBe('a');
+    expect(children[locationIndex].props.href).toBe(
+      'https://www.google.com/maps/search/?api=1&query=1%20Main%20St',
+    );
     expect(children[locationIndex + 1]).toBe(button('Add to calendar'));
     expect(children).toHaveLength(locationIndex + 2);
     // The crowned hosts sit under the title, just above the details card.

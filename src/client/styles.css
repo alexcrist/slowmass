@@ -2179,6 +2179,8 @@ a.profile-tab {
 }
 .event-location {
   white-space: pre-wrap;
+  color: inherit;
+  text-decoration: none;
 }
 .event-hosts {
   display: flex;
