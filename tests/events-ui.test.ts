@@ -39,6 +39,10 @@ vi.mock('better-auth/react', () => ({
   }),
 }));
 vi.mock('better-auth/client/plugins', () => ({ magicLinkClient: vi.fn() }));
+// Decoding and resizing need a real canvas; message tests use the file as is.
+vi.mock('../src/client/features/events/messagePhoto', () => ({
+  prepareMessagePhoto: vi.fn(async (file: File) => file),
+}));
 
 type Request = {
   path: string;
@@ -261,22 +265,23 @@ it('previews creation appearance locally and preserves it through cover retries'
   await type('event-title', 'Dinner');
   await type('event-date', '2030-01-04');
   await type('event-start', '19:00');
-  await click('Color theme');
-  await chooseAppearance('event-color', 'wine');
-  expect(rootStyle('--paper')).toBe(palettes.wine.paper);
+  await click('Style');
+  await chooseAppearance('event-theme', 'disco');
+  expect(rootStyle('--paper')).toBe(palettes.disco.paper);
   await cancelDialog();
   expect(rootStyle('--paper')).toBe(palettes.original.paper);
-  await click('Color theme');
-  await chooseAppearance('event-color', 'evergreen');
+  await click('Style');
+  await chooseAppearance('event-theme', 'starlight');
   await submit();
-  await click('Fonts');
+  await click('Style');
+  await click('Font');
   await chooseAppearance('event-font', 'fascinate-inline');
   await submit();
   const appearance = {
-    colorTheme: 'evergreen',
+    theme: 'starlight',
     fontPairing: 'fascinate-inline',
   };
-  expect(rootStyle('--paper')).toBe(palettes.evergreen.paper);
+  expect(rootStyle('--paper')).toBe(palettes.starlight.paper);
   expect(rootStyle('--heading-font')).toBe(
     pairings['fascinate-inline'].heading,
   );
@@ -284,7 +289,8 @@ it('previews creation appearance locally and preserves it through cover retries'
     'Dinner',
   );
   expect(requests).toHaveLength(0);
-  await click('Fonts');
+  await click('Style');
+  await click('Font');
   await chooseAppearance('event-font', 'classic');
   await act(async () =>
     renderer.root
@@ -324,14 +330,14 @@ it('previews creation appearance locally and preserves it through cover retries'
   expect(retryPhoto.options?.headers).toEqual(photo.options?.headers);
   await reply(retryPhoto, { error: 'Try uploading again.' }, 503);
 
-  await click('Color theme');
-  await chooseAppearance('event-color', 'pool');
+  await click('Style');
+  await chooseAppearance('event-theme', 'pool');
   await submit();
   await submit();
   const changed = pending('/api/events', 'POST');
   const changedBody = JSON.parse(String(changed.options?.body));
   expect(changedBody.id).not.toBe(body.id);
-  expect(changedBody.appearance).toEqual({ ...appearance, colorTheme: 'pool' });
+  expect(changedBody.appearance).toEqual({ ...appearance, theme: 'pool' });
   await reply(changed, { id: changedBody.id, state: 'pending' });
   const changedPhoto = pending(`/api/events/${changedBody.id}/photo`);
   expect(changedPhoto.options?.headers).not.toEqual(photo.options?.headers);
@@ -352,21 +358,22 @@ it('edits colors and fonts in separate dialogs without losing event details', as
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
   await type('event-title', 'Unsaved dinner title');
   await type('event-location', 'Unsaved location');
-  await click('Color theme');
+  await click('Style');
   expect(renderer.root.findAllByProps({ name: 'event-font' })).toHaveLength(0);
-  await chooseAppearance('event-color', 'wine');
-  expect(rootStyle('--paper')).toBe(palettes.wine.paper);
-  expect(rootStyle('--surface')).toBe(palettes.wine.surface);
-  expect(rootStyle('--line')).toBe(palettes.wine.line);
-  expect(rootStyle('--control-line')).toBe(palettes.wine.controlLine);
+  await chooseAppearance('event-theme', 'disco');
+  expect(rootStyle('--paper')).toBe(palettes.disco.paper);
+  expect(rootStyle('--surface')).toBe(palettes.disco.surface);
+  expect(rootStyle('--line')).toBe(palettes.disco.line);
+  expect(rootStyle('--control-line')).toBe(palettes.disco.controlLine);
   expect(rootStyle('--heading-font')).toBe(pairings.original.heading);
   expect(requests.some((request) => request.path.endsWith('/appearance'))).toBe(
     false,
   );
   await cancelDialog();
   expect(rootStyle('--paper')).toBe('#ffffff');
-  await click('Fonts');
-  expect(renderer.root.findAllByProps({ name: 'event-color' })).toHaveLength(0);
+  await click('Style');
+  await click('Font');
+  expect(renderer.root.findAllByProps({ name: 'event-theme' })).toHaveLength(0);
   const previews = renderer.root.findAllByProps({
     className: 'appearance-font',
   });
@@ -389,12 +396,12 @@ it('edits colors and fonts in separate dialogs without losing event details', as
   }
   await cancelDialog();
   expect(rootStyle('--heading-font')).toBe(pairings.original.heading);
-  await click('Color theme');
-  await chooseAppearance('event-color', 'evergreen');
+  await click('Style');
+  await chooseAppearance('event-theme', 'starlight');
   await submit();
   await submit();
   const save = pending(`/api/events/${id}/appearance`);
-  const color = { colorTheme: 'evergreen', fontPairing: 'original' };
+  const color = { theme: 'starlight', fontPairing: 'original' };
   expect(JSON.parse(String(save.options?.body))).toEqual({
     appearance: color,
     expected: originalAppearance,
@@ -404,14 +411,15 @@ it('edits colors and fonts in separate dialogs without losing event details', as
   ).toHaveLength(1);
   expect(button('Saving…').props.disabled).toBe(true);
   await reply(save, { appearance: color });
-  expect(rootStyle('--paper')).toBe(palettes.evergreen.paper);
+  expect(rootStyle('--paper')).toBe(palettes.starlight.paper);
   expect(renderer.root.findAllByType('dialog')).toHaveLength(0);
-  await click('Fonts');
+  await click('Style');
+  await click('Font');
   await chooseAppearance('event-font', 'fascinate-inline');
   await submit();
   const fonts = pending(`/api/events/${id}/appearance`);
   const appearance = {
-    colorTheme: 'evergreen',
+    theme: 'starlight',
     fontPairing: 'fascinate-inline',
   };
   expect(JSON.parse(String(fonts.options?.body))).toEqual({
@@ -446,14 +454,14 @@ it('keeps failed appearance edits retryable and aborts saves when editing unmoun
     createElement(EditEvent, { id, onSaved: vi.fn(), onCancel: vi.fn() }),
   );
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
-  await click('Color theme');
-  await chooseAppearance('event-color', 'after-hours');
+  await click('Style');
+  await chooseAppearance('event-theme', 'disco');
   await submit();
   const first = pending(`/api/events/${id}/appearance`);
   await reply(first, { error: 'The event changed. Reload it.' }, 409);
   expect(visibleText()).toContain('The event changed. Reload it.');
-  expect(rootStyle('--paper')).toBe(palettes['after-hours'].paper);
-  expect(button('Save color theme').props.disabled).toBe(false);
+  expect(rootStyle('--paper')).toBe(palettes['disco'].paper);
+  expect(button('Save style').props.disabled).toBe(false);
   await submit();
   const retry = pending(`/api/events/${id}/appearance`);
   expect(retry.options?.body).toBe(first.options?.body);
@@ -461,7 +469,7 @@ it('keeps failed appearance edits retryable and aborts saves when editing unmoun
   expect(retry.options?.signal?.aborted).toBe(true);
   expect(rootStyle('--paper')).toBe('');
   await reply(retry, {
-    appearance: { colorTheme: 'after-hours', fontPairing: 'original' },
+    appearance: { theme: 'disco', fontPairing: 'original' },
   });
   expect(rootStyle('--paper')).toBe('');
 });
@@ -472,7 +480,8 @@ it('reloads conflicting appearance without dropping the event draft and uses the
   );
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
   await type('event-description', 'Keep this unfinished description');
-  await click('Fonts');
+  await click('Style');
+  await click('Font');
   await chooseAppearance('event-font', 'classic');
   await submit();
   await reply(
@@ -482,7 +491,7 @@ it('reloads conflicting appearance without dropping the event draft and uses the
   );
   await click('Reload appearance');
   expect(button('Loading…').props.disabled).toBe(true);
-  const current = { colorTheme: 'pool', fontPairing: 'bungee-shade' };
+  const current = { theme: 'pool', fontPairing: 'bungee-shade' };
   await reply(pending(`/api/events/${id}`), {
     event: view({ viewer: host, appearance: current }),
   });
@@ -491,7 +500,7 @@ it('reloads conflicting appearance without dropping the event draft and uses the
   await chooseAppearance('event-font', 'fascinate-inline');
   await submit();
   const save = pending(`/api/events/${id}/appearance`);
-  const appearance = { colorTheme: 'pool', fontPairing: 'fascinate-inline' };
+  const appearance = { theme: 'pool', fontPairing: 'fascinate-inline' };
   expect(JSON.parse(String(save.options?.body))).toEqual({
     appearance,
     expected: current,
@@ -533,7 +542,7 @@ it('moves appearance out of the event menu and themes the edit page until naviga
   );
   const event = view({
     viewer: host,
-    appearance: { colorTheme: 'cherry', fontPairing: 'handwritten' },
+    appearance: { theme: 'golden-hour', fontPairing: 'handwritten' },
   });
   await reply(pending(`/api/events/${id}`), { event });
   await reply(pending(`/api/events/${id}/guests`), { items: [], next: null });
@@ -543,9 +552,8 @@ it('moves appearance out of the event menu and themes the edit page until naviga
   await click('Edit event');
   await act(async () => window.dispatchEvent(new Event('hashchange')));
   await reply(pending(`/api/events/${id}`), { event });
-  expect(button('Color theme')).toBeDefined();
-  expect(button('Fonts')).toBeDefined();
-  expect(rootStyle('--paper')).toBe(palettes.cherry.paper);
+  expect(button('Style')).toBeDefined();
+  expect(rootStyle('--paper')).toBe(palettes['golden-hour'].paper);
   expect(rootStyle('--heading-font')).toBe(pairings.handwritten.heading);
   await act(async () => {
     location.hash = '#events';
@@ -572,7 +580,7 @@ it('restores ordinary app styling on navigation and uses the next event’s own 
   await reply(pending(`/api/events/${id}`), {
     event: view({
       counts: null,
-      appearance: { colorTheme: 'wine', fontPairing: 'classic' },
+      appearance: { theme: 'disco', fontPairing: 'classic' },
     }),
   });
   expect(rootStyle('--heading-font')).toContain('Fraunces');
@@ -596,7 +604,7 @@ it('restores ordinary app styling on navigation and uses the next event’s own 
     event: view({
       id: other,
       counts: null,
-      appearance: { colorTheme: 'pool', fontPairing: 'bungee-shade' },
+      appearance: { theme: 'pool', fontPairing: 'bungee-shade' },
     }),
   });
   expect(rootStyle('--paper')).toBe(palettes.pool.paper);
@@ -620,11 +628,11 @@ it('themes only the current authorized signed-out preview and clears it on leavi
         date: 'Friday',
         width: 4,
         height: 3,
-        appearance: { colorTheme: 'candlelight', fontPairing: 'monoton' },
+        appearance: { theme: 'golden-hour', fontPairing: 'monoton' },
       },
     },
   });
-  expect(rootStyle('--paper')).toBe(palettes.candlelight.paper);
+  expect(rootStyle('--paper')).toBe(palettes['golden-hour'].paper);
   expect(rootStyle('--heading-font')).toContain('Monoton');
   expect(rootStyle('--body-font')).toBe('');
   await act(async () => {
@@ -1240,11 +1248,49 @@ it.each([true, false])(
     });
     await click('Event options');
     await click('Send update blast');
-    expect(visibleText()).toContain('Everyone who RSVP’d');
-    expect(visibleText()).toContain('by email and push unless they turned');
-    expect(visibleText()).toContain('You get a copy by email too.');
-    expect(visibleText()).toContain('3 update blasts a day');
+    expect(visibleText()).toContain(
+      '1 person who answered and the other hosts',
+    );
+    expect(visibleText()).toContain(
+      'get this by email, unless they turned off email for update blasts.',
+    );
+    for (const removed of [
+      'always get a copy',
+      'push',
+      'in Activity',
+      'You get a copy',
+      '3 update blasts a day',
+    ])
+      expect(
+        renderer.root
+          .findByType('dialog')
+          .findAll(
+            (node) =>
+              typeof node.type === 'string' &&
+              node.children.some(
+                (child) => typeof child === 'string' && child.includes(removed),
+              ),
+          ),
+      ).toHaveLength(0);
     expect(button('Send update blast').props.disabled).toBe(true);
+    // Every answer is chosen at first; hosts narrow the audience.
+    const boxes = () =>
+      renderer.root
+        .findByType('dialog')
+        .findAllByProps({ type: 'checkbox' })
+        .filter((box) => box.type === 'input');
+    expect(boxes().map((box) => box.props.checked)).toEqual([true, true, true]);
+    const toggle = async (index: number, checked: boolean) =>
+      act(async () => boxes()[index].props.onChange({ target: { checked } }));
+    for (const index of [0, 1, 2]) await toggle(index, false);
+    expect(visibleText()).toContain('Choose at least one answer.');
+    await toggle(1, true);
+    await toggle(0, true);
+    expect(boxes().map((box) => box.props.checked)).toEqual([
+      true,
+      true,
+      false,
+    ]);
     const field = renderer.root.findByType('dialog').findByType('textarea');
     await type(field.props.id, 'Bring a jacket');
     await submit();
@@ -1253,6 +1299,7 @@ it.each([true, false])(
     expect(JSON.parse(String(first.options?.body))).toMatchObject({
       id: expect.any(String),
       body: 'Bring a jacket',
+      audience: ['going', 'maybe'],
     });
     expect(button('Sending…').props.disabled).toBe(true);
     await submit();
@@ -1753,6 +1800,101 @@ it('shows older event activity on request and rereads it after posting', async (
   expect(rows).toHaveLength(3);
 });
 
+it('labels update blasts and their audience, and posts a photo with an optional caption', async () => {
+  const createUrl = vi
+    .spyOn(URL, 'createObjectURL')
+    .mockReturnValue('blob:message-photo');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  await reply(pending(`/api/events/${id}`), {
+    event: view({ viewer: { ...host, response: 'going' } }),
+  });
+  await reply(pending(`/api/events/${id}/guests`), { items: [], next: null });
+  const base = {
+    status: null,
+    createdAt: startsAt,
+    hasAvatar: true,
+    canDelete: false,
+    blast: false,
+    audience: null,
+    photo: null,
+  };
+  await reply(pending(`/api/events/${id}/activity`), {
+    items: [
+      {
+        ...base,
+        key: 'm:blast',
+        kind: 'message',
+        id: 'blast',
+        body: 'Door code 4417',
+        handle: 'alice',
+        displayName: 'Alice',
+        blast: true,
+        audience: ['going', 'maybe'],
+      },
+      {
+        ...base,
+        key: 'm:photo',
+        kind: 'message',
+        id: 'photo',
+        body: '',
+        handle: 'bob',
+        displayName: 'Bob',
+        photo: {
+          url: `/media/events/${id}/messages/photo`,
+          width: 120,
+          height: 80,
+        },
+      },
+    ],
+    next: null,
+  });
+  expect(visibleText()).toContain('Update blast · Sent to Going, Maybe');
+  const enlarge = button('Enlarge photo from Bob');
+  expect(enlarge.findByType('img').props).toMatchObject({
+    src: `/media/events/${id}/messages/photo`,
+    alt: 'Photo from Bob',
+    width: 120,
+    height: 80,
+  });
+  // A photo alone can be posted; the caption is optional.
+  expect(button('Post message').props.disabled).toBe(true);
+  const file = new File(['synthetic photo'], 'party.webp', {
+    type: 'image/webp',
+  });
+  await act(async () =>
+    renderer.root
+      .findByProps({ 'aria-label': 'Add a photo' })
+      .props.onChange({ target: { files: [file], value: '' } }),
+  );
+  expect(createUrl).toHaveBeenCalledWith(file);
+  expect(renderer.root.findByProps({ alt: 'Photo to post' }).props.src).toBe(
+    'blob:message-photo',
+  );
+  expect(button('Post message').props.disabled).toBe(false);
+  await submit();
+  const upload = pending(`/api/events/${id}/message-photos/`);
+  expect(upload.options?.method).toBe('PUT');
+  const uploadId = upload.path.split('/').at(-1);
+  await reply(upload, { error: 'Try again.' }, 503);
+  expect(visibleText()).toContain('Try again.');
+  await submit();
+  const retry = pending(`/api/events/${id}/message-photos/`);
+  // A retry reuses the upload ID, so the server converges on one photo.
+  expect(retry.path.split('/').at(-1)).toBe(uploadId);
+  await reply(retry, { ok: true });
+  const post = pending(`/api/events/${id}/messages`, 'POST');
+  expect(JSON.parse(String(post.options?.body))).toMatchObject({
+    body: '',
+    photo: uploadId,
+  });
+  await reply(post, { ok: true });
+  expect(renderer.root.findAllByProps({ alt: 'Photo to post' })).toHaveLength(
+    0,
+  );
+  expect(revoke).toHaveBeenCalledWith('blob:message-photo');
+});
+
 it('appends guests and events as their lists are extended', async () => {
   const guest = (handle: string) => ({
     handle,
@@ -1822,7 +1964,7 @@ it('shows a new member the event preview with a name field, then the event once 
   await reply(pending(`/api/events/${id}`), {
     event: view({
       counts: null,
-      appearance: { colorTheme: 'cherry', fontPairing: 'handwritten' },
+      appearance: { theme: 'golden-hour', fontPairing: 'handwritten' },
     }),
   });
   // The signed-out preview's content, with a name field instead of email.
@@ -1831,7 +1973,7 @@ it('shows a new member the event preview with a name field, then the event once 
   expect(
     renderer.root.findByProps({ alt: 'Cover photo for Dinner' }).props.src,
   ).toBe(details.photoUrl);
-  expect(rootStyle('--paper')).toBe(palettes.cherry.paper);
+  expect(rootStyle('--paper')).toBe(palettes['golden-hour'].paper);
   expect(visibleText()).toContain('Enter your name to see details and RSVP.');
   expect(visibleText()).toContain('Hosts and other guests see this name.');
   expect(visibleText()).not.toContain('What’s your name?');
@@ -2287,13 +2429,15 @@ async function selectSetupPhoto() {
 }
 
 it.each([false, true])(
-  'offers calendar providers below the location and above the crowned hosts (complete profile: %s)',
+  'offers calendar providers below the location, beneath the crowned hosts (complete profile: %s)',
   async (linkProfiles) => {
     await mount(createElement(EventPage, { id, linkProfiles }));
     await reply(pending(`/api/events/${id}`), {
       event: view({ counts: null }),
     });
-    const info = renderer.root.findByProps({ className: 'event-information' });
+    const info = renderer.root.findByProps({
+      className: 'event-card event-information',
+    });
     const children = info.children.filter(
       (child): child is ReactTestInstance => typeof child !== 'string',
     );
@@ -2301,8 +2445,16 @@ it.each([false, true])(
       (child) => child.props.className === 'event-detail-row event-location',
     );
     expect(children[locationIndex + 1]).toBe(button('Add to calendar'));
-    expect(children[locationIndex + 2].type).toBe(EventHostRow);
-    const hosts = children[locationIndex + 2].findByProps({
+    expect(children).toHaveLength(locationIndex + 2);
+    // The crowned hosts sit under the title, just above the details card.
+    const heading = renderer.root.findByProps({
+      className: 'event-details event-heading',
+    });
+    const parts = heading.children.filter(
+      (child): child is ReactTestInstance => typeof child !== 'string',
+    );
+    expect(parts[parts.indexOf(info) - 1].type).toBe(EventHostRow);
+    const hosts = parts[parts.indexOf(info) - 1].findByProps({
       className: 'event-hosts',
     });
     expect(hosts.findByType('svg').props['aria-hidden']).toBe('true');
@@ -2343,7 +2495,7 @@ it.each([false, true])(
   },
 );
 
-it('keeps the calendar action above multiple hosts when there is no location', async () => {
+it('keeps the calendar action in the details card below multiple hosts when there is no location', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), {
     event: view({
@@ -2360,9 +2512,15 @@ it('keeps the calendar action above multiple hosts when there is no location', a
   expect(
     renderer.root.findAllByProps({ className: 'event-host-crown' }),
   ).toHaveLength(1);
-  const info = renderer.root.findByProps({ className: 'event-information' });
-  expect(info.children.indexOf(button('Add to calendar'))).toBeLessThan(
-    info.children.indexOf(renderer.root.findByType(EventHostRow)),
+  const info = renderer.root.findByProps({
+    className: 'event-card event-information',
+  });
+  expect(info.children.at(-1)).toBe(button('Add to calendar'));
+  const heading = renderer.root.findByProps({
+    className: 'event-details event-heading',
+  });
+  expect(heading.children.indexOf(renderer.root.findByType(EventHostRow))).toBe(
+    heading.children.indexOf(info) - 1,
   );
   await act(async () => renderer.unmount());
 });

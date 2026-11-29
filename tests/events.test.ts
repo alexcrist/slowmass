@@ -6,7 +6,12 @@ import {
   type SentEmail,
 } from './support/runtime';
 import { cleanupAccounts } from '../src/server/features/account';
-import { cleanupEvents, deleteEvent } from '../src/server/features/events';
+import {
+  cleanupEvents,
+  deleteEvent,
+  saveMessagePhoto,
+} from '../src/server/features/events';
+import type { Env } from '../src/server/env';
 import { invitationTokenHash } from '../src/server/membership';
 import {
   fontPairings,
@@ -185,11 +190,11 @@ async function message(actor: string, id: string, body: string) {
 it('saves appearance separately, exposes only curated IDs in previews, and rejects stale co-host edits', async () => {
   const { id, token } = await event();
   const appearance = {
-    colorTheme: 'wine',
+    theme: 'disco',
     fontPairing: 'classic',
   } satisfies EventAppearance;
   const other = {
-    colorTheme: 'pool',
+    theme: 'pool',
     fontPairing: 'bungee-shade',
   } satisfies EventAppearance;
   const save = (next: EventAppearance, expected = originalAppearance) =>
@@ -253,7 +258,7 @@ it('saves appearance separately, exposes only curated IDs in previews, and rejec
 
 it('persists every current font on creation, in event reads and signed-out previews', async () => {
   for (const fontPairing of fontPairings) {
-    const appearance = { colorTheme: 'pool', fontPairing };
+    const appearance = { theme: 'pool', fontPairing };
     const input = { id: crypto.randomUUID(), ...details(), appearance };
     const create = () => runtime.request('alice', '/api/events', 'POST', input);
     expect((await create()).status).toBe(200);
@@ -285,14 +290,14 @@ it('resolves retired saved fonts consistently for reads, previews and conditiona
       .prepare("UPDATE event SET color_theme='wine',font_pairing=? WHERE id=?")
       .bind(legacy, id)
       .run();
-    const expected = { colorTheme: 'wine', fontPairing: current };
+    const expected = { theme: 'disco', fontPairing: current };
     expect(
       await (await runtime.request('alice', `/api/events/${id}`)).json(),
     ).toMatchObject({ event: { appearance: expected } });
     expect(await check(token)).toMatchObject({
       preview: { appearance: expected },
     });
-    const appearance = { colorTheme: 'wine', fontPairing: 'rubik-wet-paint' };
+    const appearance = { theme: 'disco', fontPairing: 'rubik-wet-paint' };
     const save = () =>
       runtime.request('alice', `/api/events/${id}/appearance`, 'PATCH', {
         appearance,
@@ -308,7 +313,7 @@ it('resolves retired saved fonts consistently for reads, previews and conditiona
           `/api/events/${id}/appearance`,
           'PATCH',
           {
-            appearance: { colorTheme: 'pool', fontPairing: 'monoton' },
+            appearance: { theme: 'pool', fontPairing: 'monoton' },
             expected,
           },
         )
@@ -317,10 +322,52 @@ it('resolves retired saved fonts consistently for reads, previews and conditiona
   }
 });
 
+it('maps retired color themes to current themes, and lets a rollback Worker’s edit take effect', async () => {
+  const { id, token } = await event();
+  for (const [legacy, current] of [
+    ['original', 'original'],
+    ['pool', 'pool'],
+    ['lilac', 'pool'],
+    ['citrus', 'golden-hour'],
+    ['cherry', 'golden-hour'],
+    ['candlelight', 'golden-hour'],
+    ['after-hours', 'disco'],
+    ['wine', 'disco'],
+    ['evergreen', 'starlight'],
+  ]) {
+    // The current Worker saved a theme; the previous Worker then edits.
+    await runtime.db
+      .prepare("UPDATE event SET theme='starlight' WHERE id=?")
+      .bind(id)
+      .run();
+    await runtime.db
+      .prepare('UPDATE event SET color_theme=? WHERE id=?')
+      .bind(legacy, id)
+      .run();
+    const expected = { theme: current, fontPairing: 'original' };
+    expect(
+      await (await runtime.request('alice', `/api/events/${id}`)).json(),
+    ).toMatchObject({ event: { appearance: expected } });
+    expect(await check(token)).toMatchObject({
+      preview: { appearance: expected },
+    });
+    const save = runtime.request(
+      'alice',
+      `/api/events/${id}/appearance`,
+      'PATCH',
+      {
+        appearance: { theme: 'disco', fontPairing: 'original' },
+        expected,
+      },
+    );
+    expect((await save).status).toBe(200);
+  }
+});
+
 it('allows only current unblocked hosts to change appearance, including accepted co-hosts', async () => {
   const { id, token } = await event();
   const appearance = {
-    colorTheme: 'evergreen',
+    theme: 'starlight',
     fontPairing: 'fascinate-inline',
   } satisfies EventAppearance;
   const save = (actor: string | null) =>
@@ -373,10 +420,10 @@ it('validates appearance at both HTTP and storage boundaries and denies expired 
     null,
     [],
     {},
-    { colorTheme: '#fff', fontPairing: 'original' },
-    { colorTheme: 'wine', fontPairing: 'https://example.com/font' },
+    { theme: '#fff', fontPairing: 'original' },
+    { theme: 'disco', fontPairing: 'https://example.com/font' },
     ...['poster', 'rounded', 'geometric'].map((fontPairing) => ({
-      colorTheme: 'wine',
+      theme: 'disco',
       fontPairing,
     })),
   ])
@@ -397,7 +444,12 @@ it('validates appearance at both HTTP and storage boundaries and denies expired 
       })
     ).status,
   ).toBe(400);
-  for (const column of ['color_theme', 'font_pairing', 'font_pairing_v2'])
+  for (const column of [
+    'theme',
+    'color_theme',
+    'font_pairing',
+    'font_pairing_v2',
+  ])
     await expect(
       runtime.db
         .prepare(`UPDATE event SET ${column}='unknown' WHERE id=?`)
@@ -420,7 +472,7 @@ it('validates appearance at both HTTP and storage boundaries and denies expired 
 
 it('creates appearance atomically and rejects conflicting or invalid creation retries', async () => {
   const id = crypto.randomUUID();
-  const appearance = { colorTheme: 'wine', fontPairing: 'classic' };
+  const appearance = { theme: 'disco', fontPairing: 'classic' };
   const input = { id, ...details(), appearance };
   const create = (body = input) =>
     runtime.request('alice', '/api/events', 'POST', body);
@@ -429,11 +481,11 @@ it('creates appearance atomically and rejects conflicting or invalid creation re
   expect(
     await runtime.db
       .prepare(
-        'SELECT state,color_theme,font_pairing_v2 AS font_pairing FROM event WHERE id=?',
+        'SELECT state,theme,font_pairing_v2 AS font_pairing FROM event WHERE id=?',
       )
       .bind(id)
       .first(),
-  ).toEqual({ state: 'pending', color_theme: 'wine', font_pairing: 'classic' });
+  ).toEqual({ state: 'pending', theme: 'disco', font_pairing: 'classic' });
   expect(
     await runtime.db
       .prepare('SELECT COUNT(*) AS count FROM event_host WHERE event_id=?')
@@ -446,8 +498,8 @@ it('creates appearance atomically and rejects conflicting or invalid creation re
   for (const invalid of [
     null,
     {},
-    { colorTheme: 'unknown', fontPairing: 'classic' },
-    { colorTheme: 'wine', fontPairing: 'url(https://example.com/font)' },
+    { theme: 'unknown', fontPairing: 'classic' },
+    { theme: 'disco', fontPairing: 'url(https://example.com/font)' },
   ]) {
     const invalidId = crypto.randomUUID();
     expect(
@@ -693,7 +745,7 @@ it('previews a linked event, shows details after sign-in, and guests after answe
     id,
     open: true,
     preview: {
-      appearance: { colorTheme: 'original', fontPairing: 'original' },
+      appearance: { theme: 'original', fontPairing: 'original' },
       title: 'Dinner',
       date: expect.any(String),
       width: 4,
@@ -1621,6 +1673,259 @@ it('hides historical detail changes from the log, Activity, badge and read recei
       .bind(key)
       .first('is_read'),
   ).toBe(0);
+});
+
+it('limits update blasts to the chosen answers while hosts hear every blast', async () => {
+  const { id, token } = await event();
+  await respond('bob', id, 'going', token);
+  await respond('carol', id, 'maybe', token);
+  await respond('david', id, 'declined', token);
+  await connect('alice', 'carol');
+  const path = `/api/events/${id}/update-blasts`;
+  for (const audience of [
+    [],
+    ['bogus'],
+    ['going', 'going'],
+    'going',
+    ['going', 'maybe', 'declined', 'going'],
+  ])
+    expect(
+      (
+        await runtime.request('alice', path, 'POST', {
+          id: crypto.randomUUID(),
+          body: 'Door code',
+          audience,
+        })
+      ).status,
+    ).toBe(400);
+  const input = {
+    id: crypto.randomUUID(),
+    body: 'Door code 4417',
+    audience: ['going'],
+  };
+  const results = await Promise.all([
+    runtime.request('alice', path, 'POST', input),
+    runtime.request('alice', path, 'POST', input),
+  ]);
+  expect(results.map((result) => result.status)).toEqual([200, 200]);
+  // A retry cannot widen the audience of a blast already sent.
+  expect(
+    (
+      await runtime.request('alice', path, 'POST', {
+        ...input,
+        audience: ['going', 'maybe'],
+      })
+    ).status,
+  ).toBe(409);
+  const key = `event_message:${input.id}`;
+  expect((await activity('bob')).map((item) => item.key)).toContain(key);
+  for (const actor of ['carol', 'david'])
+    expect((await activity(actor)).map((item) => item.key)).not.toContain(key);
+  const log = async (actor: string) =>
+    (
+      (await (
+        await runtime.request(actor, `/api/events/${id}/activity`)
+      ).json()) as {
+        items: { id: string | null; blast: boolean; audience: string[] }[];
+      }
+    ).items.filter((item) => item.id === input.id);
+  expect(await log('alice')).toEqual([
+    expect.objectContaining({ blast: true, audience: ['going'] }),
+  ]);
+  expect(await log('bob')).toHaveLength(1);
+  expect(await log('carol')).toEqual([]);
+  expect(await log('david')).toEqual([]);
+  // Visibility follows the current answer.
+  await respond('carol', id, 'going');
+  expect(await log('carol')).toHaveLength(1);
+  // A co-host hears every blast, whatever its audience.
+  await runtime.request('alice', `/api/events/${id}/hosts`, 'POST', {
+    userId: 'carol',
+  });
+  await runtime.request('carol', `/api/events/${id}/hosting`, 'POST');
+  const maybe = {
+    id: crypto.randomUUID(),
+    body: 'Maybes: we have room',
+    audience: ['maybe'],
+  };
+  expect((await runtime.request('alice', path, 'POST', maybe)).status).toBe(
+    200,
+  );
+  expect((await activity('carol')).map((item) => item.key)).toContain(
+    `event_message:${maybe.id}`,
+  );
+  expect((await activity('bob')).map((item) => item.key)).not.toContain(
+    `event_message:${maybe.id}`,
+  );
+  // Choosing every answer is the same as everyone who answered.
+  const everyone = {
+    id: crypto.randomUUID(),
+    body: 'See you soon',
+    audience: ['declined', 'maybe', 'going'],
+  };
+  expect((await runtime.request('alice', path, 'POST', everyone)).status).toBe(
+    200,
+  );
+  expect(
+    await runtime.db
+      .prepare('SELECT audience FROM event_message WHERE id=?')
+      .bind(everyone.id)
+      .first('audience'),
+  ).toBeNull();
+  for (const actor of ['bob', 'david'])
+    expect((await activity(actor)).map((item) => item.key)).toContain(
+      `event_message:${everyone.id}`,
+    );
+});
+
+it('stages, attaches and authorizes message photos, and cleans them up with the message or event', async () => {
+  const { id, token } = await event();
+  await respond('bob', id, 'going', token);
+  await respond('carol', id, 'going', token);
+  await open('david', token);
+  const db = runtime.db as unknown as D1Database;
+  const bucket = await runtime.worker.getR2Bucket('PHOTOS');
+  const output = readFileSync('tests/fixtures/photos/still.webp');
+  const env = {
+    DB: db,
+    PHOTOS: bucket,
+    IMAGES: {
+      info: async () => ({
+        format: 'image/webp',
+        width: 120,
+        height: 80,
+        fileSize: output.length,
+      }),
+      input: () => ({
+        transform: () => ({
+          output: async () => ({ response: () => new Response(output) }),
+        }),
+      }),
+    },
+  } as unknown as Env;
+  const stage = (actor: string, upload = crypto.randomUUID()) =>
+    saveMessagePhoto(
+      env,
+      actor,
+      id,
+      upload,
+      new Request('http://localhost/upload', {
+        method: 'PUT',
+        body: readFileSync('tests/fixtures/photos/still.png'),
+      }),
+    );
+  // Opening the link is not enough to post.
+  expect(await stage('david')).toBe('missing');
+  const upload = crypto.randomUUID();
+  expect(await stage('bob', upload)).toBe('done');
+  expect(await stage('bob', upload)).toBe('done');
+  const post = (actor: string, body: Record<string, unknown>) =>
+    runtime.request(actor, `/api/events/${id}/messages`, 'POST', body);
+  expect(
+    (await post('bob', { id: crypto.randomUUID(), body: '  ' })).status,
+  ).toBe(400);
+  // An upload belongs to its uploader.
+  expect(
+    (await post('alice', { id: crypto.randomUUID(), body: '', photo: upload }))
+      .status,
+  ).toBe(409);
+  const messageId = crypto.randomUUID();
+  const input = { id: messageId, body: '', photo: upload };
+  expect((await post('bob', input)).status).toBe(200);
+  expect((await post('bob', input)).status).toBe(200);
+  // One photo, one message.
+  expect(
+    (
+      await post('bob', {
+        id: crypto.randomUUID(),
+        body: 'Again',
+        photo: upload,
+      })
+    ).status,
+  ).toBe(409);
+  const key = (await db
+    .prepare('SELECT photo_key FROM event_message WHERE id=?')
+    .bind(messageId)
+    .first('photo_key')) as string;
+  expect(key).toMatch(/^events\/messages\//);
+  expect(
+    await db
+      .prepare('SELECT COUNT(*) AS n FROM photo_cleanup WHERE object_key=?')
+      .bind(key)
+      .first('n'),
+  ).toBe(0);
+  const log = (await (
+    await runtime.request('alice', `/api/events/${id}/activity`)
+  ).json()) as { items: Record<string, unknown>[] };
+  expect(log.items.find((item) => item.id === messageId)).toMatchObject({
+    kind: 'message',
+    body: '',
+    photo: {
+      url: `/media/events/${id}/messages/${messageId}`,
+      width: 120,
+      height: 80,
+    },
+  });
+  const media = (actor: string | null) =>
+    runtime.request(actor, `/media/events/${id}/messages/${messageId}`);
+  for (const actor of ['alice', 'bob', 'carol'])
+    expect((await media(actor)).status).toBe(200);
+  expect((await media('david')).status).toBe(404);
+  expect((await media(null)).status).toBe(404);
+  await db.prepare("INSERT INTO block VALUES('carol','bob',1)").run();
+  expect((await media('carol')).status).toBe(404);
+  await db.prepare('DELETE FROM block').run();
+  // A photo staged too long ago must be chosen again.
+  const stale = crypto.randomUUID();
+  expect(await stage('carol', stale)).toBe('done');
+  await db
+    .prepare('UPDATE event_photo_upload SET created_at=? WHERE id=?')
+    .bind(Date.now() - 51 * 60 * 1000, stale)
+    .run();
+  expect(
+    (await post('carol', { id: crypto.randomUUID(), body: '', photo: stale }))
+      .status,
+  ).toBe(409);
+  // Deleting the message ends access and queues the photo for removal.
+  expect(
+    (
+      await runtime.request(
+        'alice',
+        `/api/events/${id}/messages/${messageId}`,
+        'DELETE',
+      )
+    ).status,
+  ).toBe(200);
+  expect((await media('bob')).status).toBe(404);
+  await db.prepare('UPDATE photo_cleanup SET not_before=0').run();
+  for (let pass = 0; pass < 3; pass++)
+    await cleanupEvents(db, bucket as unknown as R2Bucket);
+  expect(await bucket.get(key)).toBeNull();
+  expect(
+    await db
+      .prepare('SELECT COUNT(*) AS n FROM stored_object WHERE object_key=?')
+      .bind(key)
+      .first('n'),
+  ).toBe(0);
+  // Deleting the event queues every remaining message photo.
+  const second = crypto.randomUUID();
+  expect(await stage('carol', second)).toBe('done');
+  const secondMessage = crypto.randomUUID();
+  expect(
+    (await post('carol', { id: secondMessage, body: 'Hi', photo: second }))
+      .status,
+  ).toBe(200);
+  const secondKey = await db
+    .prepare('SELECT photo_key FROM event_message WHERE id=?')
+    .bind(secondMessage)
+    .first('photo_key');
+  expect(await deleteEvent(db, 'alice', id)).toBe(true);
+  expect(
+    await db
+      .prepare('SELECT COUNT(*) AS n FROM photo_cleanup WHERE object_key=?')
+      .bind(secondKey)
+      .first('n'),
+  ).toBe(1);
 });
 
 it('sends retry-safe update blasts to all participants, enforcing host access', async () => {

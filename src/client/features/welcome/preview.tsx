@@ -45,7 +45,7 @@ window.fetch = async (input, init) => {
                 width: 1200,
                 height: 600,
                 appearance: {
-                  colorTheme: dark ? 'after-hours' : 'original',
+                  theme: dark ? 'disco' : 'original',
                   fontPairing: 'original',
                 },
               },

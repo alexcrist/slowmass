@@ -7,16 +7,17 @@ import { palettes, pairings } from './appearance';
 // Cleanup runs before the next paint, with no stored preference or late fetch
 // callback that could recolor the next route.
 export function useEventAppearance(appearance?: EventAppearance) {
-  const colorTheme = appearance?.colorTheme;
+  const theme = appearance?.theme;
   const fontPairing = appearance?.fontPairing;
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (!root || !colorTheme || !fontPairing) return;
-    const palette = palettes[colorTheme];
+    if (!root || !theme || !fontPairing) return;
+    const palette = palettes[theme];
     const fonts = pairings[fontPairing];
     const properties: Record<string, string> = {
       '--paper': palette.paper,
-      '--paper-edge': palette.edge,
+      '--card': palette.card,
+      '--card-line': palette.cardLine,
       '--nav': palette.nav,
       '--nav-ink': palette.navInk,
       '--surface': palette.surface,
@@ -31,13 +32,13 @@ export function useEventAppearance(appearance?: EventAppearance) {
       '--on-brand': palette.onBrand,
       '--danger': palette.danger,
       '--on-danger': palette.onDanger,
-      '--disabled': colorTheme === 'original' ? '#999999' : palette.hover,
-      '--on-disabled': colorTheme === 'original' ? '#ffffff' : palette.muted,
+      '--disabled': theme === 'original' ? '#999999' : palette.hover,
+      '--on-disabled': theme === 'original' ? '#ffffff' : palette.muted,
       '--overlay': palette.overlay,
       '--image-overlay': palette.imageOverlay,
       '--viewer-ink': palette.viewerInk,
       '--viewer-hover':
-        colorTheme === 'original' ? 'rgb(255 255 255 / 15%)' : palette.overlay,
+        theme === 'original' ? 'rgb(255 255 255 / 15%)' : palette.overlay,
       '--menu-shadow': `${palette.ink}14`,
       '--heading-font': fonts.heading,
       '--heading-weight': String(fonts.headingWeight),
@@ -52,7 +53,7 @@ export function useEventAppearance(appearance?: EventAppearance) {
     const fontAttribute = root.getAttribute('data-event-font');
     const themeColor = document.querySelector('meta[name="theme-color"]');
     const previousColor = themeColor?.getAttribute('content');
-    root.setAttribute('data-event-appearance', colorTheme);
+    root.setAttribute('data-event-appearance', theme);
     root.setAttribute('data-event-font', fontPairing);
     for (const [key, value] of Object.entries(properties))
       root.style.setProperty(key, value);
@@ -70,5 +71,5 @@ export function useEventAppearance(appearance?: EventAppearance) {
         themeColor?.setAttribute('content', previousColor);
       else themeColor?.removeAttribute('content');
     };
-  }, [colorTheme, fontPairing]);
+  }, [theme, fontPairing]);
 }

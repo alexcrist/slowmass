@@ -1,12 +1,31 @@
-import type { ColorTheme, FontPairing } from '../../../shared/event-appearance';
+import type { FontPairing, Theme } from '../../../shared/event-appearance';
+
+// A soft elliptical glow behind the page, positioned in viewport percentages.
+// Glows drift on their own slow, unsynchronized loops so the backdrop never
+// repeats visibly; size is in vmax so phones and desktops look alike.
+export type Glow = {
+  color: string;
+  x: number;
+  y: number;
+  size: number;
+  // Width over height; uneven ellipses read as organic shapes.
+  stretch: number;
+};
 
 type Palette = {
   name: string;
   scheme: 'light' | 'dark';
+  // The backdrop: a vertical gradient through these stops, glows over it,
+  // scattered stars or glints, and film grain.
+  canvas: readonly string[];
+  glows: readonly Glow[];
+  stars: { count: number; color: string } | null;
+  grain: number;
+  // Solid page color for dialogs, menus and the browser chrome fallback.
   paper: string;
-  // Accent at the canvas's left and right edges, fading into paper: darker
-  // than paper on light palettes, lighter on evening ones.
-  edge: string;
+  // Translucent cards that hold the event's details over the backdrop.
+  card: string;
+  cardLine: string;
   // Navigation bar fill: deep on every palette, so the bars recede behind
   // content, with its own light text and icon color.
   nav: string;
@@ -30,19 +49,27 @@ type Palette = {
   imageOverlay: string;
 };
 
-export const palettes: Record<ColorTheme, Palette> = {
+export const palettes: Record<Theme, Palette> = {
   original: {
     name: 'Original',
     scheme: 'light',
-    // The white app with slowmass accents: a misty Douglas Fir edge, a
-    // deep fir navigation bar, and Douglas Fir headings, icons and wordmark.
+    // The white app with slowmass accents: a faint Douglas Fir mist, a deep
+    // fir navigation bar, and Douglas Fir headings, icons and wordmark.
+    canvas: ['#ffffff', '#ffffff'],
+    glows: [
+      { color: 'rgb(180 211 191 / 55%)', x: 4, y: 6, size: 46, stretch: 1.4 },
+      { color: 'rgb(214 232 220 / 70%)', x: 96, y: 88, size: 52, stretch: 0.8 },
+    ],
+    stars: null,
+    grain: 0,
     paper: '#ffffff',
-    edge: '#b4d3bf',
+    card: 'rgb(255 255 255 / 86%)',
+    cardLine: '#e2e9e4',
     nav: '#16362a',
     navInk: '#ffffff',
     surface: '#ffffff',
     ink: '#171717',
-    muted: '#737373',
+    muted: '#666666',
     line: '#e2e9e4',
     controlLine: '#d4d4d4',
     hover: '#f0f5f2',
@@ -56,191 +83,181 @@ export const palettes: Record<ColorTheme, Palette> = {
     overlay: 'rgb(0 0 0 / 45%)',
     imageOverlay: 'rgb(0 0 0 / 85%)',
   },
+  disco: {
+    name: 'Disco',
+    scheme: 'dark',
+    canvas: ['#2a0b4a', '#1b0833', '#12061f'],
+    glows: [
+      { color: 'rgb(255 79 184 / 70%)', x: 8, y: 6, size: 78, stretch: 1.3 },
+      { color: 'rgb(123 92 255 / 65%)', x: 94, y: 34, size: 70, stretch: 0.75 },
+      { color: 'rgb(255 138 61 / 50%)', x: 12, y: 80, size: 64, stretch: 1.15 },
+      { color: 'rgb(193 60 255 / 45%)', x: 82, y: 96, size: 58, stretch: 0.9 },
+    ],
+    stars: { count: 54, color: '#ffffff' },
+    grain: 0.16,
+    paper: '#22093b',
+    card: 'rgb(255 255 255 / 9%)',
+    cardLine: 'rgb(255 255 255 / 18%)',
+    nav: '#160628',
+    navInk: '#f6ecff',
+    surface: '#2e1150',
+    ink: '#fff7fc',
+    muted: '#e3c9ec',
+    line: '#4a2766',
+    controlLine: '#a98bc2',
+    hover: '#3a1a5a',
+    detail: '#ffc2ea',
+    brand: '#ffb3e3',
+    brandHover: '#ffd1ef',
+    onBrand: '#2a0b4a',
+    danger: '#ffb4bc',
+    onDanger: '#3b1520',
+    viewerInk: '#ffb3e3',
+    overlay: 'rgb(10 2 20 / 70%)',
+    imageOverlay: 'rgb(10 2 20 / 96%)',
+  },
   pool: {
-    name: 'Pool',
+    name: 'Pool party',
     scheme: 'light',
-    paper: '#d4eaff',
-    edge: '#6aaeff',
-    nav: '#0b1d47',
-    navInk: '#e6f1ff',
-    surface: '#e6f3ff',
-    ink: '#0d2250',
-    muted: '#2f4c78',
-    line: '#a2c6ef',
-    controlLine: '#4c6fa3',
-    hover: '#bedcff',
-    detail: '#1740c8',
-    brand: '#1740c8',
-    brandHover: '#1233a0',
+    canvas: ['#e8faff', '#c6eeff', '#b1e3fb'],
+    glows: [
+      { color: 'rgb(127 231 255 / 75%)', x: 6, y: 4, size: 70, stretch: 1.25 },
+      { color: 'rgb(58 168 255 / 45%)', x: 96, y: 28, size: 62, stretch: 0.8 },
+      { color: 'rgb(166 255 240 / 70%)', x: 18, y: 72, size: 60, stretch: 1.4 },
+      { color: 'rgb(255 255 255 / 80%)', x: 84, y: 86, size: 54, stretch: 1 },
+    ],
+    // Sun glinting on water.
+    stars: { count: 26, color: '#ffffff' },
+    grain: 0.1,
+    paper: '#effaff',
+    card: 'rgb(255 255 255 / 58%)',
+    cardLine: 'rgb(255 255 255 / 85%)',
+    nav: '#06283a',
+    navInk: '#e6f7ff',
+    surface: '#ffffff',
+    ink: '#06364a',
+    muted: '#285a70',
+    line: '#9fd3ea',
+    controlLine: '#4d8aa6',
+    hover: '#d4f1fc',
+    detail: '#0a5a85',
+    brand: '#0a5a85',
+    brandHover: '#08476a',
     onBrand: '#ffffff',
     danger: '#a12a40',
     onDanger: '#ffffff',
-    viewerInk: '#d4eaff',
-    overlay: 'rgb(13 34 80 / 55%)',
-    imageOverlay: 'rgb(13 34 80 / 96%)',
+    viewerInk: '#bfeaff',
+    overlay: 'rgb(6 40 58 / 55%)',
+    imageOverlay: 'rgb(6 40 58 / 96%)',
   },
-  lilac: {
-    name: 'Lilac',
+  'golden-hour': {
+    name: 'Golden hour',
     scheme: 'light',
-    paper: '#e8d9ff',
-    edge: '#b28af4',
-    nav: '#24103f',
-    navInk: '#f3eaff',
-    surface: '#f3eaff',
-    ink: '#2b1150',
-    muted: '#5a4080',
-    line: '#c8afec',
-    controlLine: '#8260b6',
-    hover: '#d9c3fb',
-    detail: '#6420c0',
-    brand: '#6420c0',
-    brandHover: '#4f189a',
-    onBrand: '#ffffff',
-    danger: '#9a2947',
-    onDanger: '#ffffff',
-    viewerInk: '#e8d9ff',
-    overlay: 'rgb(43 17 80 / 55%)',
-    imageOverlay: 'rgb(43 17 80 / 96%)',
-  },
-  citrus: {
-    name: 'Citrus',
-    scheme: 'light',
-    paper: '#fff094',
-    edge: '#ffc433',
-    nav: '#2b2405',
-    navInk: '#fff7c4',
-    surface: '#fff7c4',
-    ink: '#2b2705',
-    muted: '#585116',
-    line: '#e2cf72',
-    controlLine: '#81752a',
-    hover: '#fbe270',
-    detail: '#9a3412',
-    brand: '#9a3412',
-    brandHover: '#7c2a0e',
+    canvas: ['#ffe6bf', '#ffd1b5', '#fbc4d2'],
+    glows: [
+      { color: 'rgb(255 179 71 / 75%)', x: 86, y: 8, size: 66, stretch: 1 },
+      { color: 'rgb(255 122 138 / 45%)', x: 4, y: 44, size: 68, stretch: 1.35 },
+      {
+        color: 'rgb(255 213 107 / 65%)',
+        x: 30,
+        y: 94,
+        size: 60,
+        stretch: 0.85,
+      },
+      { color: 'rgb(240 138 208 / 45%)', x: 96, y: 74, size: 56, stretch: 1.2 },
+    ],
+    stars: null,
+    grain: 0.14,
+    paper: '#fff3e8',
+    card: 'rgb(255 250 244 / 60%)',
+    cardLine: 'rgb(255 255 255 / 80%)',
+    nav: '#3a0f2a',
+    navInk: '#ffeedd',
+    surface: '#fffaf4',
+    ink: '#3d1230',
+    muted: '#6a3150',
+    line: '#efb7a3',
+    controlLine: '#a85e6e',
+    hover: '#ffe0cd',
+    detail: '#9c2449',
+    brand: '#9c2449',
+    brandHover: '#80193b',
     onBrand: '#ffffff',
     danger: '#8f2f1f',
     onDanger: '#ffffff',
-    viewerInk: '#fff094',
-    overlay: 'rgb(43 39 5 / 55%)',
-    imageOverlay: 'rgb(43 39 5 / 96%)',
+    viewerInk: '#ffd9c4',
+    overlay: 'rgb(58 15 42 / 55%)',
+    imageOverlay: 'rgb(58 15 42 / 96%)',
   },
-  cherry: {
-    name: 'Cherry',
-    scheme: 'light',
-    paper: '#ffd6e0',
-    edge: '#ff7ba3',
-    nav: '#3a0819',
-    navInk: '#ffe6ee',
-    surface: '#ffeaf0',
-    ink: '#45091f',
-    muted: '#77304a',
-    line: '#f1adc0',
-    controlLine: '#b04f6e',
-    hover: '#ffc3d2',
-    detail: '#a50e36',
-    brand: '#a50e36',
-    brandHover: '#840b2b',
-    onBrand: '#ffffff',
-    danger: '#942d14',
-    onDanger: '#ffffff',
-    viewerInk: '#ffd6e0',
-    overlay: 'rgb(69 9 31 / 55%)',
-    imageOverlay: 'rgb(69 9 31 / 96%)',
-  },
-  'after-hours': {
-    name: 'After hours',
+  starlight: {
+    name: 'Starlight',
     scheme: 'dark',
-    paper: '#0e1342',
-    edge: '#2c44c4',
-    nav: '#070a26',
-    navInk: '#f4f5ff',
-    surface: '#171d57',
-    ink: '#f4f5ff',
-    muted: '#b4bcf0',
-    line: '#2d3579',
+    canvas: ['#050826', '#0b1240', '#1b2770'],
+    glows: [
+      { color: 'rgb(61 79 214 / 45%)', x: 14, y: 18, size: 64, stretch: 1.5 },
+      { color: 'rgb(122 61 214 / 35%)', x: 88, y: 58, size: 60, stretch: 0.8 },
+      { color: 'rgb(26 143 181 / 35%)', x: 40, y: 98, size: 70, stretch: 1.6 },
+    ],
+    stars: { count: 110, color: '#ffffff' },
+    grain: 0.1,
+    paper: '#0b1240',
+    card: 'rgb(255 255 255 / 7%)',
+    cardLine: 'rgb(255 255 255 / 15%)',
+    nav: '#050826',
+    navInk: '#eef1ff',
+    surface: '#121a52',
+    ink: '#eef1ff',
+    muted: '#bcc5f2',
+    line: '#262f6e',
     controlLine: '#7c88d8',
-    hover: '#1e2563',
-    detail: '#aab9ff',
-    brand: '#aab9ff',
-    brandHover: '#ccd5ff',
-    onBrand: '#0e1342',
+    hover: '#18205c',
+    detail: '#c9d3ff',
+    brand: '#c9d3ff',
+    brandHover: '#e3e8ff',
+    onBrand: '#0b1240',
     danger: '#ffb4bc',
     onDanger: '#3b1520',
-    viewerInk: '#aab9ff',
-    overlay: 'rgb(5 7 24 / 70%)',
-    imageOverlay: 'rgb(5 7 24 / 96%)',
-  },
-  wine: {
-    name: 'Wine',
-    scheme: 'dark',
-    paper: '#2c0a22',
-    edge: '#8a1d5c',
-    nav: '#170412',
-    navInk: '#fff0f7',
-    surface: '#3a1030',
-    ink: '#fff0f7',
-    muted: '#e0afc8',
-    line: '#5a2048',
-    controlLine: '#b9759b',
-    hover: '#461539',
-    detail: '#ffa6cf',
-    brand: '#ffa6cf',
-    brandHover: '#ffc9e2',
-    onBrand: '#2c0a22',
-    danger: '#ffb5a0',
-    onDanger: '#411b12',
-    viewerInk: '#ffa6cf',
-    overlay: 'rgb(20 4 15 / 70%)',
-    imageOverlay: 'rgb(20 4 15 / 96%)',
-  },
-  evergreen: {
-    name: 'Evergreen',
-    scheme: 'dark',
-    paper: '#062a20',
-    edge: '#117450',
-    nav: '#021510',
-    navInk: '#effaf2',
-    surface: '#0b3529',
-    ink: '#effaf2',
-    muted: '#a8d4bf',
-    line: '#1d5242',
-    controlLine: '#6fb497',
-    hover: '#0f4031',
-    detail: '#9ef0c3',
-    brand: '#9ef0c3',
-    brandHover: '#c4f8da',
-    onBrand: '#062a20',
-    danger: '#ffb9aa',
-    onDanger: '#3b1c16',
-    viewerInk: '#9ef0c3',
-    overlay: 'rgb(2 18 13 / 70%)',
-    imageOverlay: 'rgb(2 18 13 / 96%)',
-  },
-  candlelight: {
-    name: 'Candlelight',
-    scheme: 'dark',
-    paper: '#2a1308',
-    edge: '#a0430f',
-    nav: '#160902',
-    navInk: '#fff3e6',
-    surface: '#371a0c',
-    ink: '#fff3e6',
-    muted: '#e3bea0',
-    line: '#5c3018',
-    controlLine: '#c08a63',
-    hover: '#42200f',
-    detail: '#ffbf7a',
-    brand: '#ffbf7a',
-    brandHover: '#ffd6a8',
-    onBrand: '#2a1308',
-    danger: '#ffb4b9',
-    onDanger: '#401a20',
-    viewerInk: '#ffbf7a',
-    overlay: 'rgb(22 9 2 / 70%)',
-    imageOverlay: 'rgb(22 9 2 / 96%)',
+    viewerInk: '#c9d3ff',
+    overlay: 'rgb(3 5 24 / 70%)',
+    imageOverlay: 'rgb(3 5 24 / 96%)',
   },
 };
+
+// Scattered stars: positions come from a small seeded generator, so they
+// look random but stay put between renders and visits. Most are dots; a few
+// larger ones get four points. Each twinkles on its own period and offset.
+export type Star = {
+  x: number;
+  y: number;
+  r: number;
+  opacity: number;
+  sparkle: boolean;
+  duration: number;
+  delay: number;
+};
+export function scatterStars(count: number, seed: number): Star[] {
+  let state = seed >>> 0;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return Array.from({ length: count }, () => {
+    // Squaring skews toward small, dim stars, as in a real sky.
+    const size = random() ** 2;
+    return {
+      x: Math.round(random() * 1000) / 10,
+      y: Math.round(random() * 1000) / 10,
+      r: Math.round((0.5 + size * 1.7) * 100) / 100,
+      opacity: Math.round((0.35 + random() * 0.65) * 100) / 100,
+      sparkle: size > 0.72,
+      duration: Math.round(30 + random() * 50) / 10,
+      delay: -Math.round(random() * 80) / 10,
+    };
+  });
+}
 
 const sourceSans = "'Source Sans 3', system-ui, sans-serif";
 export const pairings: Record<

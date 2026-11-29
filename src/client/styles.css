@@ -1977,13 +1977,16 @@ a.profile-tab {
   container-type: inline-size;
   overflow-wrap: anywhere;
 }
+/* The cover is the event's poster: rounded, lifted off the backdrop. */
 .event-photo {
   width: 100%;
   max-height: 200cqw;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 20px;
   background: var(--hover);
   overflow: hidden;
+  box-shadow:
+    0 20px 50px rgb(0 0 0 / 28%),
+    0 0 0 1px var(--card-line, var(--line));
 }
 .event-photo img {
   display: block;
@@ -1996,48 +1999,104 @@ a.profile-tab {
   display: block;
   aspect-ratio: var(--event-photo-ratio);
   padding: 0;
+  border: 0;
   cursor: zoom-in;
 }
 .event-details > p {
   margin: 0 0 12px;
 }
+/* Translucent panels hold the details over the backdrop. */
+.event-card {
+  padding: 16px;
+  border: 1px solid var(--card-line, var(--line));
+  border-radius: 20px;
+  background: var(--card, var(--paper));
+  backdrop-filter: blur(14px) saturate(1.15);
+}
+.event-details > .event-card {
+  margin: 0 0 16px;
+}
+.event-card > h2:first-child,
+.event-card > .event-guests-heading:first-child {
+  margin-top: 0;
+}
 .event-notice {
   margin-top: 16px;
   padding: 10px 12px;
-  border-radius: 5px;
-  background: var(--hover);
+  border-radius: 12px;
+  background: var(--card, var(--hover));
+  border: 1px solid var(--card-line, var(--line));
   font-weight: 600;
 }
+/* Title and hosts are centered under the poster, as on an invitation. */
+.event-heading {
+  display: grid;
+}
+/* Phones keep the title at full width with the host actions centered under
+   it; wider screens pin the actions at the title's right. */
 .event-title-row {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 20px 0 8px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 24px 0 10px;
+  text-align: center;
+}
+@media (min-width: 900px) {
+  .event-title-row {
+    flex-direction: row;
+    justify-content: center;
+    gap: 12px;
+  }
+  .event-title-row:has(.event-actions) {
+    padding-inline: 92px;
+  }
+  .event-title-row > .event-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+.event-summary .event-details {
+  text-align: center;
 }
 .event-title {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 30px;
-  line-height: 1.15;
+  font-size: 40px;
+  line-height: 1.05;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 .event-when {
   font-size: 17px;
 }
 .event-information {
   display: grid;
-  gap: 16px;
-  padding-bottom: 16px;
+  gap: 14px;
 }
 .event-information > p {
   margin: 0;
 }
 .event-calendar-button {
-  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  font-size: 14px;
+  min-height: 44px;
+  margin: 0 -16px -16px;
+  border: 0;
+  border-top: 1px solid var(--card-line, var(--line));
+  border-radius: 0 0 20px 20px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.event-calendar-button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .event-calendar-button svg {
   width: 18px;
@@ -2065,18 +2124,58 @@ a.profile-tab {
 }
 .event-detail-row {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 14px;
 }
 .event-detail-row svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   flex-shrink: 0;
-  margin-top: calc((1lh - 20px) / 2);
 }
 .event-detail-row > span,
 .event-detail-row > strong {
   min-width: 0;
+}
+/* A calendar page: the short month over the day. */
+.event-date-badge {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  flex: none;
+  width: 48px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--card-line, var(--line));
+  line-height: 1;
+}
+.event-date-badge > span {
+  color: var(--detail);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.event-date-badge > strong {
+  margin-top: 3px;
+  font-size: 22px;
+}
+.event-detail-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.event-when-text {
+  display: grid;
+  gap: 2px;
+}
+.event-when-text > span:not(.event-time-parts) {
+  color: var(--muted);
 }
 .event-location {
   white-space: pre-wrap;
@@ -2085,7 +2184,10 @@ a.profile-tab {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 10px;
+  margin-bottom: 20px;
+  text-align: center;
 }
 .event-hosts p {
   margin: 0;
@@ -2136,14 +2238,33 @@ a.profile-tab {
   font-size: 15px;
 }
 .event-description {
+  margin: 4px 0 20px;
   font-size: 18px;
   white-space: pre-wrap;
+}
+/* Until the member answers, the RSVP card stays in reach above the bottom
+   navigation (or the screen's bottom edge on desktop) while they read. */
+.event-rsvp > h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  text-align: center;
+}
+.event-rsvp[data-pending] {
+  position: sticky;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 22%);
+}
+@media (min-width: 900px) {
+  .event-rsvp[data-pending] {
+    bottom: 16px;
+  }
 }
 .event-answers {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-  margin: 0 0 16px;
+  gap: 10px;
   transition:
     grid-template-columns 220ms ease,
     gap 220ms ease;
@@ -2181,16 +2302,19 @@ a.profile-tab {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
-  min-height: 64px;
+  min-height: 84px;
   padding: 8px;
-  border: 1px solid var(--control-line);
-  border-radius: 5px;
-  background: var(--paper);
+  border: 1px solid var(--card-line, var(--control-line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
   color: var(--ink);
   font-weight: 600;
   white-space: nowrap;
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
 }
 .event-answer:focus-visible {
   outline-offset: -4px;
@@ -2198,19 +2322,34 @@ a.profile-tab {
 .event-answer:enabled:hover {
   background: var(--hover);
 }
+.event-answer:enabled:active {
+  transform: scale(0.97);
+}
 .event-answer[aria-pressed='true'] {
   border: 2px solid var(--ink);
-  background: var(--hover);
+  background: var(--surface);
 }
 .event-answer-emoji {
-  font-size: 24px;
+  font-size: 30px;
   line-height: 1;
+}
+.event-answer[aria-pressed='true'] .event-answer-emoji {
+  animation: event-answer-pop 360ms ease-out;
+}
+@keyframes event-answer-pop {
+  50% {
+    transform: scale(1.3) rotate(12deg);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .event-answers,
+  .event-answer,
   .event-answer-slot,
   .event-answer-slot[aria-hidden='true'] {
     transition: none;
+  }
+  .event-answer[aria-pressed='true'] .event-answer-emoji {
+    animation: none;
   }
 }
 .event section > h2 {
@@ -2233,7 +2372,7 @@ a.profile-tab {
 .event-guests-heading > button {
   flex: none;
 }
-/* Five 52px cells with 10px gaps fit the narrowest themed column (311px). */
+/* Five 52px cells with 10px gaps fit the narrowest card (311px). */
 .event-guest-row {
   display: flex;
   gap: 10px;
@@ -2277,6 +2416,157 @@ a.profile-tab {
   margin-top: 16px;
   list-style: none;
 }
+.event-blast-label {
+  display: inline-block;
+  margin: 0 0 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 700;
+}
+/* Message photos keep their own shape, a little narrower than the text. */
+.event-message-photo {
+  display: block;
+  margin: 8px 0 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--hover);
+  cursor: zoom-in;
+}
+.event-message-photo img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 420px;
+}
+.composer-photo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.composer-photo:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+  border-radius: 50%;
+}
+.composer-photo[aria-disabled] {
+  cursor: default;
+  opacity: 0.55;
+}
+.composer-photo:not([aria-disabled]):hover {
+  color: var(--ink);
+}
+.composer-photo svg {
+  width: 22px;
+  height: 22px;
+}
+.composer-photo + .composer-input {
+  margin-left: 0;
+}
+.composer-attachment {
+  grid-column: -2 / -1;
+}
+.composer-attachment > p {
+  margin: 0;
+}
+.composer-photo-preview {
+  position: relative;
+  display: grid;
+  justify-items: start;
+}
+.composer-photo-preview > img {
+  display: block;
+  max-width: 160px;
+  max-height: 160px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.composer-photo-preview > .icon-button {
+  position: absolute;
+  top: -10px;
+  left: 130px;
+  border-radius: 50%;
+}
+.composer-photo-preview > .icon-button::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.composer-photo-preview > .icon-button svg {
+  width: 16px;
+  height: 16px;
+  color: var(--paper);
+}
+.blast-audience {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.blast-audience-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.blast-audience-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.blast-audience-option:has(:checked) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.blast-audience-option:has(:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+.blast-audience-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.blast-delivery {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 15px;
+}
+.blast-delivery svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--detail);
+}
+.blast-audience-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
 /* The share and options icons beside the title. */
 .event-actions {
   display: flex;
@@ -2316,11 +2606,13 @@ a.profile-tab {
 .event-edit-hosts {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 12px;
+  margin-bottom: 20px;
 }
-.event-edit-hosts > .compact-button {
-  margin-left: auto;
+.event-edit-hosts > .event-hosts {
+  margin-bottom: 0;
 }
 .event-host-manager > .field-help {
   margin: 4px 0 20px;
@@ -2780,57 +3072,127 @@ a.profile-tab {
   background: var(--brand);
 }
 
-/* Event appearance reaches the entire shell and native top-layer dialogs. */
+/* Event appearance reaches the entire shell and native top-layer dialogs.
+   The theme's backdrop is one fixed layer behind everything; the header and
+   content columns let it show through, and the navigation stays solid. */
 :root[data-event-appearance] {
   accent-color: var(--brand);
-  /* Accents at the viewport's sides, anchored to the viewport. The left one
-     starts after the desktop sidebar (--edge-start). Each accent eases out:
-     its share of the color is (1 - t)², strongest at the viewport edge and
-     flattening into paper without a visible band end. Mixing in oklab keeps
-     the midtones from going muddy. */
-  --edge-width: clamp(20px, 5vw, 40px);
-  --edge-start: 0px;
-  --edge-fade:
-    var(--paper-edge) 0%,
-    color-mix(in oklab, var(--paper-edge) 76.6%, var(--paper)) 12.5%,
-    color-mix(in oklab, var(--paper-edge) 56.2%, var(--paper)) 25%,
-    color-mix(in oklab, var(--paper-edge) 39.1%, var(--paper)) 37.5%,
-    color-mix(in oklab, var(--paper-edge) 25%, var(--paper)) 50%,
-    color-mix(in oklab, var(--paper-edge) 14.1%, var(--paper)) 62.5%,
-    color-mix(in oklab, var(--paper-edge) 6.2%, var(--paper)) 75%,
-    color-mix(in oklab, var(--paper-edge) 1.6%, var(--paper)) 87.5%,
-    var(--paper) 100%;
-  --canvas:
-    linear-gradient(to right, var(--edge-fade)) var(--edge-start) 0 /
-      var(--edge-width) 100% no-repeat fixed,
-    linear-gradient(to left, var(--edge-fade)) 100% 0 / var(--edge-width) 100%
-      no-repeat fixed,
-    var(--paper);
-  /* Content clears the accents by 12px. */
-  --event-inset: calc(var(--edge-width) + 12px);
-  background: var(--canvas);
+  --event-inset: 16px;
+  background: var(--paper);
+}
+.event-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.event-backdrop-canvas,
+.event-stars,
+.event-grain {
+  position: absolute;
+  inset: 0;
+}
+/* Glows are soft ellipses that wander, swell and turn on long, unequal loops,
+   so the backdrop never visibly repeats. Only transforms animate. */
+.event-glow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  transform: translate(-50%, -50%);
+  animation: event-drift-0 47s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes event-drift-0 {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg) scale(1);
+  }
+  35% {
+    transform: translate(-41%, -57%) rotate(14deg) scale(1.12);
+  }
+  70% {
+    transform: translate(-55%, -46%) rotate(-8deg) scale(0.93);
+  }
+  100% {
+    transform: translate(-47%, -53%) rotate(6deg) scale(1.05);
+  }
+}
+@keyframes event-drift-1 {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg) scale(1.04);
+  }
+  30% {
+    transform: translate(-58%, -44%) rotate(-12deg) scale(0.92);
+  }
+  65% {
+    transform: translate(-45%, -55%) rotate(9deg) scale(1.1);
+  }
+  100% {
+    transform: translate(-53%, -48%) rotate(-4deg) scale(0.97);
+  }
+}
+@keyframes event-drift-2 {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg) scale(0.96);
+  }
+  40% {
+    transform: translate(-44%, -45%) rotate(18deg) scale(1.08);
+  }
+  75% {
+    transform: translate(-56%, -56%) rotate(4deg) scale(1);
+  }
+  100% {
+    transform: translate(-49%, -43%) rotate(-10deg) scale(1.1);
+  }
+}
+@keyframes event-drift-3 {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate(-54%, -58%) rotate(-16deg) scale(1.06);
+  }
+  60% {
+    transform: translate(-43%, -50%) rotate(7deg) scale(0.9);
+  }
+  100% {
+    transform: translate(-52%, -44%) rotate(12deg) scale(1.08);
+  }
+}
+.event-star {
+  animation: event-twinkle 5s ease-in-out infinite alternate;
+}
+@keyframes event-twinkle {
+  0%,
+  45% {
+    fill-opacity: 1;
+  }
+  100% {
+    fill-opacity: 0.25;
+  }
+}
+/* Grain gives the flat gradients the texture of film or paper. */
+.event-grain {
+  mix-blend-mode: overlay;
+}
+[data-theme='original'] .event-grain {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-glow,
+  .event-star {
+    animation: none;
+  }
 }
 @media (min-width: 900px) {
   :root[data-event-appearance] {
-    --edge-width: clamp(40px, 7vw, 140px);
-  }
-  :root[data-event-appearance]:has(.app-navigation) {
-    --edge-start: 72px;
-  }
-  /* The member column sits between the sidebar's accent and the right one. */
-  [data-event-appearance] .member-shell:has(.app-navigation) {
-    padding-inline: calc(var(--edge-start) + var(--event-inset))
-      var(--event-inset);
+    --event-inset: 0px;
   }
 }
 [data-event-appearance] .masthead {
   padding-inline: max(var(--event-inset), (100% - 640px) / 2);
-}
-/* The header repaints the same viewport-anchored canvas so the edge accents
-   run unbroken behind it; content columns let it show through. Navigation
-   sits on a darker fill so it recedes behind the event. */
-[data-event-appearance] .masthead {
-  background: var(--canvas);
+  background: transparent;
+  border-bottom-color: transparent;
 }
 /* The deep bar gets its own light ink: icons, labels, the wordmark, avatar
    rings, focus outlines and the Activity badge (inverted) all follow it. */
@@ -2880,36 +3242,76 @@ textarea::placeholder {
   margin-bottom: 10px;
   font-weight: 600;
 }
-.appearance-colors {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+.appearance-tabs {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  margin: 4px 0 8px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--hover);
 }
-.appearance-color,
+.appearance-tabs [role='tab'] {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+.appearance-tabs [role='tab'][aria-selected='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.appearance-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+  gap: 12px;
+}
+.appearance-theme,
 .appearance-font {
   position: relative;
   display: flex;
   gap: 8px;
   min-width: 0;
   min-height: 44px;
-  padding: 10px;
-  border: 1px solid var(--control-line);
-  border-radius: 5px;
   cursor: pointer;
 }
-.appearance-color {
+.appearance-theme {
   flex-direction: column;
-  align-items: center;
-  font-size: 14px;
-  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
 }
-.appearance-color:has(:checked),
+.appearance-font {
+  padding: 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+}
+.appearance-theme .appearance-swatch {
+  display: grid;
+  place-items: center;
+  height: 96px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+  font-size: 26px;
+  font-family: var(--heading-font);
+  font-weight: var(--heading-weight);
+}
+.appearance-theme:has(:checked) .appearance-swatch {
+  box-shadow:
+    0 0 0 3px var(--paper),
+    0 0 0 5px var(--ink);
+}
+.appearance-theme:has(:focus-visible) .appearance-swatch {
+  outline: 2px solid var(--brand);
+  outline-offset: 7px;
+}
 .appearance-font:has(:checked) {
-  outline: 2px solid var(--detail);
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
   background: var(--hover);
 }
-.appearance-color:has(:focus-visible),
 .appearance-font:has(:focus-visible) {
   outline: 2px solid var(--brand);
   outline-offset: 3px;
@@ -2922,22 +3324,6 @@ textarea::placeholder {
   padding: 0;
   flex: none;
   accent-color: var(--brand);
-}
-.appearance-color input {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-}
-.appearance-swatch {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 44px;
-  border: 1px solid;
-  border-radius: 3px;
-  font-size: 22px;
-  font-family: var(--heading-font);
-  font-weight: var(--heading-weight);
 }
 .appearance-fonts {
   display: grid;
@@ -2954,28 +3340,25 @@ textarea::placeholder {
   padding: 0;
   border: 0;
 }
-.event-appearance-controls .event-color-button,
-.event-appearance-controls .event-color-button:enabled:hover {
-  color: #171717;
-  border-color: #737373;
-  background: linear-gradient(
-    110deg,
-    #ffb3ba,
-    #ffcf9e,
-    #fff3a3,
-    #b8e8c8,
-    #b8d9ff,
-    #d9c2ff
-  );
+.event-style-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--card-line, var(--control-line));
+  border-radius: 999px;
+  background: var(--card, var(--paper));
+  color: var(--ink);
+  font-weight: 600;
+  backdrop-filter: blur(14px);
 }
-.event-appearance-controls .event-color-button:enabled:hover {
-  box-shadow: inset 0 0 0 1px #171717;
+.event-style-button svg {
+  width: 20px;
+  height: 20px;
 }
-.event-appearance-controls .event-font-button {
-  font-family: 'Caveat', cursive;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1;
+.event-style-button:enabled:hover {
+  border-color: var(--ink);
 }
 .appearance-font-copy {
   flex: 1;

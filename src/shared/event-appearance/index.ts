@@ -1,15 +1,11 @@
 // Persist only curated IDs. Neither hosts nor link previews can supply CSS,
 // font URLs, or other executable presentation data.
-export const colorThemes = [
+export const themes = [
   'original',
+  'disco',
   'pool',
-  'lilac',
-  'citrus',
-  'cherry',
-  'after-hours',
-  'wine',
-  'evergreen',
-  'candlelight',
+  'golden-hour',
+  'starlight',
 ] as const;
 export const fontPairings = [
   'original',
@@ -20,20 +16,20 @@ export const fontPairings = [
   'fascinate-inline',
   'rubik-wet-paint',
 ] as const;
-export type ColorTheme = (typeof colorThemes)[number];
+export type Theme = (typeof themes)[number];
 export type FontPairing = (typeof fontPairings)[number];
 export type EventAppearance = {
-  colorTheme: ColorTheme;
+  theme: Theme;
   fontPairing: FontPairing;
 };
 export const originalAppearance: EventAppearance = {
-  colorTheme: 'original',
+  theme: 'original',
   fontPairing: 'original',
 };
 export function parseAppearance(value: unknown): EventAppearance | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { colorTheme, fontPairing } = value as Record<string, unknown>;
-  const color = colorThemes.find((id) => id === colorTheme);
+  const { theme, fontPairing } = value as Record<string, unknown>;
+  const color = themes.find((id) => id === theme);
   const font = fontPairings.find((id) => id === fontPairing);
-  return color && font ? { colorTheme: color, fontPairing: font } : null;
+  return color && font ? { theme: color, fontPairing: font } : null;
 }

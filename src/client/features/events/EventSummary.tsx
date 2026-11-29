@@ -2,8 +2,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { profileHref } from '../../navigation';
 import { ImageViewer } from '../../ui/ImageViewer';
 import { EventDescription } from './description';
-import { EventDateIcon, EventLocationIcon, EventTimeIcon } from './EventIcons';
-import { eventWhen } from './time';
+import { EventDateIcon, EventLocationIcon } from './EventIcons';
+import { dateBadge, eventWhen } from './time';
 import {
   answerEmoji,
   answers,
@@ -142,6 +142,30 @@ export function EventHostRow({
   );
 }
 
+// A calendar page with the short month over the day; a plain calendar icon
+// until the editor has a date.
+export function DateBadge({
+  at,
+  timeZone,
+}: {
+  at: number | null;
+  timeZone: string;
+}) {
+  if (at === null)
+    return (
+      <span className="event-date-badge" data-empty>
+        <EventDateIcon />
+      </span>
+    );
+  const { month, day } = dateBadge(at, timeZone);
+  return (
+    <span className="event-date-badge" aria-hidden="true">
+      <span>{month}</span>
+      <strong>{day}</strong>
+    </span>
+  );
+}
+
 export function EventSummary({
   event,
   hosts,
@@ -156,7 +180,7 @@ export function EventSummary({
 }) {
   const when = eventWhen(event);
   return (
-    <div className="event-details">
+    <div className="event-details event-heading">
       {event.cancelled ? (
         <p className="event-notice">This event was cancelled.</p>
       ) : (
@@ -166,25 +190,27 @@ export function EventSummary({
         <h2 className="event-title">{event.title}</h2>
         {actions}
       </div>
-      <div className="event-information">
-        <p className="event-detail-row event-when">
-          <EventDateIcon />
-          <strong>{when.date}</strong>
-        </p>
-        <p className="event-detail-row event-when">
-          <EventTimeIcon />
-          <span>{when.time}</span>
-        </p>
+      {hosts.length > 0 && <EventHostRow hosts={hosts} linked />}
+      <div className="event-card event-information">
+        <div className="event-detail-row event-when">
+          <DateBadge at={event.startsAt} timeZone={event.timeZone} />
+          <span className="event-when-text">
+            <strong>{when.date}</strong>
+            <span>{when.time}</span>
+          </span>
+        </div>
         {event.location && (
           <p className="event-detail-row event-location">
-            <EventLocationIcon />
+            <span className="event-detail-icon">
+              <EventLocationIcon />
+            </span>
             <span>{event.location}</span>
           </p>
         )}
         {onAddToCalendar && (
           <button
             type="button"
-            className="button-link event-calendar-button"
+            className="event-calendar-button"
             aria-haspopup="dialog"
             onClick={onAddToCalendar}
           >
@@ -202,9 +228,8 @@ export function EventSummary({
             Add to calendar
           </button>
         )}
-        {hosts.length > 0 && <EventHostRow hosts={hosts} linked />}
-        {event.description && <EventDescription text={event.description} />}
       </div>
+      {event.description && <EventDescription text={event.description} />}
     </div>
   );
 }

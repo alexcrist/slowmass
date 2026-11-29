@@ -31,6 +31,14 @@ const eventFont = (alias: 'event' | 'e') =>
   `COALESCE(${alias}.font_pairing_v2,CASE ${alias}.font_pairing
     WHEN 'poster' THEN 'bungee-shade' WHEN 'rounded' THEN 'fascinate-inline'
     WHEN 'geometric' THEN 'monoton' ELSE ${alias}.font_pairing END)`;
+// The same for themes: retired color themes map to their closest theme.
+const eventTheme = (alias: 'event' | 'e') =>
+  `COALESCE(${alias}.theme,CASE ${alias}.color_theme
+    WHEN 'pool' THEN 'pool' WHEN 'lilac' THEN 'pool'
+    WHEN 'after-hours' THEN 'disco' WHEN 'wine' THEN 'disco'
+    WHEN 'evergreen' THEN 'starlight'
+    WHEN 'citrus' THEN 'golden-hour' WHEN 'cherry' THEN 'golden-hour' WHEN 'candlelight' THEN 'golden-hour'
+    ELSE 'original' END)`;
 const blocked = (a: string, b: string) =>
   `EXISTS(SELECT 1 FROM block WHERE (blocker_id=${a} AND target_id=${b}) OR (blocker_id=${b} AND target_id=${a}))`;
 // Every read and write rechecks the creator, the viewer, blocks and publication.
@@ -155,7 +163,7 @@ export async function createEvent(
   // the same ID, details and appearance converges on the first write.
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO event(id,creator_id,title,description,location,starts_at,ends_at,time_zone,color_theme,font_pairing_v2,link_id,link_hash,link_encrypted,created_at)
+      `INSERT INTO event(id,creator_id,title,description,location,starts_at,ends_at,time_zone,theme,font_pairing_v2,link_id,link_hash,link_encrypted,created_at)
       SELECT ?,m.user_id,?,?,?,?,?,?,?,?,?,?,?,? FROM membership m JOIN avatar a ON a.user_id=m.user_id
       WHERE m.user_id=? AND m.status='active'
         AND (SELECT COUNT(*) FROM event WHERE creator_id=m.user_id AND created_at>?)<10
@@ -168,7 +176,7 @@ export async function createEvent(
       details.startsAt,
       details.endsAt,
       details.timeZone,
-      appearance.colorTheme,
+      appearance.theme,
       appearance.fontPairing,
       crypto.randomUUID(),
       credential.hash,
@@ -197,7 +205,7 @@ async function existingEvent(
   const row = await db
     .prepare(
       `SELECT creator_id AS creator,state,title,description,location,starts_at AS startsAt,
-      ends_at AS endsAt,time_zone AS timeZone,color_theme AS colorTheme,
+      ends_at AS endsAt,time_zone AS timeZone,${eventTheme('event')} AS theme,
       ${eventFont('event')} AS fontPairing FROM event WHERE id=?`,
     )
     .bind(id)
@@ -213,7 +221,7 @@ async function existingEvent(
     row.startsAt === details.startsAt &&
     row.endsAt === details.endsAt &&
     row.timeZone === details.timeZone &&
-    row.colorTheme === appearance.colorTheme &&
+    row.theme === appearance.theme &&
     row.fontPairing === appearance.fontPairing
     ? (row.state as 'pending' | 'published')
     : 'conflict';
@@ -303,12 +311,12 @@ type EventRow = EventDetails &
   };
 const detailColumns = `e.id,e.title,e.description,e.location,e.starts_at AS startsAt,
  e.ends_at AS endsAt,e.time_zone AS timeZone,e.cancelled_at AS cancelledAt,e.width,e.height,
- e.color_theme AS colorTheme,${eventFont('e')} AS fontPairing`;
+ ${eventTheme('e')} AS theme,${eventFont('e')} AS fontPairing`;
 function publicDetails(row: EventRow) {
-  const { cancelledAt, colorTheme, fontPairing, ...details } = row;
+  const { cancelledAt, theme, fontPairing, ...details } = row;
   return {
     ...details,
-    appearance: { colorTheme, fontPairing },
+    appearance: { theme, fontPairing },
     cancelled: cancelledAt !== null,
     over: (row.endsAt ?? row.startsAt + EVENT_OVER_AFTER) <= Date.now(),
     photoUrl: `/media/events/${row.id}`,
@@ -679,7 +687,7 @@ export async function checkLink(
   const row = await db
     .prepare(
       `SELECT e.id,e.title,e.starts_at AS startsAt,e.time_zone AS timeZone,e.width,e.height,
-      e.color_theme AS colorTheme,${eventFont('e')} AS fontPairing,
+      ${eventTheme('e')} AS theme,${eventFont('e')} AS fontPairing,
       e.cancelled_at IS NULL AND ${overAt}>?
         AND EXISTS(SELECT 1 FROM avatar WHERE user_id=e.creator_id) AS open FROM event e
       WHERE e.link_hash=? AND ${previewable}`,
@@ -702,7 +710,7 @@ export async function checkLink(
         open: Boolean(row.open),
         preview: {
           appearance: {
-            colorTheme: row.colorTheme,
+            theme: row.theme,
             fontPairing: row.fontPairing,
           },
           title: row.title,
@@ -845,6 +853,17 @@ export async function listGuests(
   };
 }
 
+// A message the viewer may read: undeleted, from an active, unblocked
+// member, and for an update blast with an audience, addressed to the viewer's
+// current answer unless the viewer hosts or sent it. Hosts read every message.
+const readableMessage = `m.deleted_at IS NULL AND m.kind!='changed'
+ AND EXISTS(SELECT 1 FROM membership WHERE user_id=m.user_id AND status='active')
+ AND NOT ${blocked('viewer.id', 'm.user_id')}
+ AND (m.audience IS NULL OR m.user_id=viewer.id
+   OR EXISTS(SELECT 1 FROM event_host WHERE event_id=m.event_id AND user_id=viewer.id)
+   OR EXISTS(SELECT 1 FROM event_response WHERE event_id=m.event_id AND user_id=viewer.id
+     AND instr(','||m.audience||',',','||status||',')>0))`;
+
 // Answers (latest per guest) and messages, newest first. Each side reads at
 // most one page through its own index before the merge.
 export async function eventLog(
@@ -861,19 +880,21 @@ export async function eventLog(
         SELECT e.id FROM event e CROSS JOIN viewer WHERE e.id=? AND ${participating}
       ), answers AS MATERIALIZED (
         SELECT 'response' AS kind,NULL AS id,r.status AS status,'' AS body,r.updated_at AS time,
-          'r:'||r.user_id AS key,${person('r.user_id')},0 AS canDelete
+          'r:'||r.user_id AS key,${person('r.user_id')},0 AS canDelete,0 AS blast,NULL AS audience,
+          NULL AS photoWidth,NULL AS photoHeight
         FROM allowed CROSS JOIN event_response r ON r.event_id=allowed.id CROSS JOIN viewer ${visibleResponder}
         WHERE (r.updated_at,'r:'||r.user_id)<(?,?) AND NOT ${blocked('viewer.id', 'r.user_id')}
         ORDER BY r.updated_at DESC,r.user_id DESC LIMIT 21
       ), messages AS MATERIALIZED (
         SELECT m.kind,m.id,NULL AS status,m.body,m.created_at AS time,'m:'||m.id AS key,
           ${person('m.user_id')},
-          m.kind='message' AND (m.user_id=viewer.id OR EXISTS(SELECT 1 FROM event_host WHERE event_id=m.event_id AND user_id=viewer.id)) AS canDelete
+          m.kind='message' AND (m.user_id=viewer.id OR EXISTS(SELECT 1 FROM event_host WHERE event_id=m.event_id AND user_id=viewer.id)) AS canDelete,
+          m.blast,m.audience,
+          CASE WHEN m.photo_key IS NOT NULL THEN m.photo_width END AS photoWidth,
+          CASE WHEN m.photo_key IS NOT NULL THEN m.photo_height END AS photoHeight
         FROM allowed CROSS JOIN event_message m ON m.event_id=allowed.id CROSS JOIN viewer
-        JOIN membership rm ON rm.user_id=m.user_id AND rm.status='active'
         JOIN profile rp ON rp.user_id=m.user_id
-        WHERE m.deleted_at IS NULL AND m.kind!='changed' AND (m.created_at,'m:'||m.id)<(?,?)
-          AND NOT ${blocked('viewer.id', 'm.user_id')}
+        WHERE ${readableMessage} AND (m.created_at,'m:'||m.id)<(?,?)
         ORDER BY m.created_at DESC,m.id DESC LIMIT 21
       ) SELECT * FROM (SELECT * FROM answers UNION ALL SELECT * FROM messages)
       ORDER BY time DESC,key DESC LIMIT 21`,
@@ -889,18 +910,44 @@ export async function eventLog(
         key: string;
         hasAvatar: number;
         canDelete: number;
+        blast: number;
+        audience: string | null;
+        photoWidth: number | null;
+        photoHeight: number | null;
       } & Omit<Person, 'hasAvatar'>
     >();
   const items = rows.results.slice(0, 20);
   const last = items.at(-1);
   return {
-    items: items.map(({ key, time, hasAvatar, canDelete, ...item }) => ({
-      ...item,
-      key,
-      createdAt: time,
-      hasAvatar: Boolean(hasAvatar),
-      canDelete: Boolean(canDelete),
-    })),
+    items: items.map(
+      ({
+        key,
+        time,
+        hasAvatar,
+        canDelete,
+        blast,
+        audience,
+        photoWidth,
+        photoHeight,
+        ...item
+      }) => ({
+        ...item,
+        key,
+        createdAt: time,
+        hasAvatar: Boolean(hasAvatar),
+        canDelete: Boolean(canDelete),
+        blast: Boolean(blast),
+        audience: audience ? (audience.split(',') as ResponseStatus[]) : null,
+        photo:
+          item.id && photoWidth && photoHeight
+            ? {
+                url: `/media/events/${id}/messages/${item.id}`,
+                width: photoWidth,
+                height: photoHeight,
+              }
+            : null,
+      }),
+    ),
     next:
       rows.results.length > 20 && last
         ? encodeCursor({ time: last.time, key: last.key })
@@ -908,21 +955,38 @@ export async function eventLog(
   };
 }
 
-export function parseMessage(value: unknown) {
+export type Message = {
+  id: string;
+  body: string;
+  // A processed upload to attach; ordinary messages only.
+  photo: string | null;
+};
+// A message needs text, a photo, or both.
+export function parseMessage(value: unknown): Message | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { id, body } = value as Record<string, unknown>;
+  const { id, body, photo } = value as Record<string, unknown>;
   if (!validId(id) || typeof body !== 'string') return null;
+  if (photo !== undefined && photo !== null && !validId(photo)) return null;
   const text = body.trim();
-  return text && text.length <= 2000 ? { id, body: text } : null;
+  if (text.length > 2000 || (!text && !photo)) return null;
+  return { id, body: text, photo: typeof photo === 'string' ? photo : null };
+}
+// An update blast's audience as stored: canonical order, NULL for everyone.
+export function parseAudience(value: unknown): string | null | undefined {
+  if (value === undefined) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 3)
+    return undefined;
+  const chosen = statuses.filter((status) => value.includes(status));
+  if (chosen.length !== value.length) return undefined;
+  return chosen.length === statuses.length ? null : chosen.join(',');
 }
 export async function postMessage(
   db: D1Database,
   actor: string,
   event: string,
-  id: string,
-  body: string,
+  message: Message,
 ) {
-  return writeMessage(db, actor, event, id, body, false);
+  return writeMessage(db, actor, event, message, false, null);
 }
 
 // Update blasts per event per day, across all of its hosts. With at most 500
@@ -931,64 +995,160 @@ export const UPDATE_BLASTS_PER_DAY = 3;
 
 // An update blast is a host message marked as a blast, sharing the same atomic
 // Activity fan-out, deletion rules and daily allowance. Notification triggers
-// queue its push alerts and emails, including the sending host's copy.
+// queue its push alerts and emails, including the sending host's copy. An
+// audience limits it to some answers; hosts always receive it.
 export async function sendUpdateBlast(
   db: D1Database,
   actor: string,
   event: string,
   id: string,
   body: string,
+  audience: string | null,
 ) {
-  return writeMessage(db, actor, event, id, body, true);
+  return writeMessage(
+    db,
+    actor,
+    event,
+    { id, body, photo: null },
+    true,
+    audience,
+  );
 }
+
+// A staged photo is attachable for 50 minutes, well before its cleanup entry
+// (an hour after storage) can remove it.
+const PHOTO_ATTACH_WINDOW = 50 * 60 * 1000;
 
 async function writeMessage(
   db: D1Database,
   actor: string,
   event: string,
-  id: string,
-  body: string,
+  { id, body, photo }: Message,
   blast: boolean,
+  audience: string | null,
 ) {
   const allowed = blast
     ? `${hostOf} AND e.cancelled_at IS NULL`
     : participating;
   const now = Date.now();
-  await db
-    .prepare(
-      `WITH viewer AS (SELECT ? AS id)
-      INSERT INTO event_message(id,event_id,user_id,kind,body,created_at,blast)
-      SELECT ?,e.id,viewer.id,'message',?,?,? FROM event e CROSS JOIN viewer
+  await db.batch([
+    db
+      .prepare(
+        `WITH viewer AS (SELECT ? AS id)
+      INSERT INTO event_message(id,event_id,user_id,kind,body,created_at,blast,audience,photo_key,photo_width,photo_height)
+      SELECT ?,e.id,viewer.id,'message',?,?,?,?,u.object_key,u.width,u.height FROM event e CROSS JOIN viewer
+      LEFT JOIN event_photo_upload u ON u.user_id=viewer.id AND u.id=? AND u.event_id=e.id
       WHERE e.id=? AND ${allowed}
+        AND (? IS NULL OR (u.object_key IS NOT NULL AND u.created_at>?
+          AND EXISTS(SELECT 1 FROM stored_object WHERE object_key=u.object_key)))
         AND (SELECT COUNT(*) FROM event_message WHERE user_id=viewer.id AND created_at>?)<100
         AND (?=0 OR (SELECT COUNT(*) FROM event_message WHERE event_id=e.id AND blast=1 AND created_at>?)<${UPDATE_BLASTS_PER_DAY})
       ON CONFLICT DO NOTHING`,
-    )
-    .bind(
-      actor,
-      id,
-      body,
-      now,
-      Number(blast),
-      event,
-      now - 86400000,
-      Number(blast),
-      now - 86400000,
-    )
-    .run();
-  // A retried request succeeds only for the same author, event, text and
-  // kind, so an ordinary message never becomes a blast or the reverse.
+      )
+      .bind(
+        actor,
+        id,
+        body,
+        now,
+        Number(blast),
+        audience,
+        photo,
+        event,
+        photo,
+        now - PHOTO_ATTACH_WINDOW,
+        now - 86400000,
+        Number(blast),
+        now - 86400000,
+      ),
+    // The attached photo now lives as long as its message.
+    db
+      .prepare(
+        `DELETE FROM photo_cleanup WHERE object_key=(SELECT photo_key FROM event_message
+        WHERE id=? AND user_id=? AND deleted_at IS NULL AND photo_key IS NOT NULL)`,
+      )
+      .bind(id, actor),
+  ]);
+  // A retried request succeeds only for the same author, event, text, photo,
+  // kind and audience, so an ordinary message never becomes a blast or the reverse.
   return Boolean(
     await db
       .prepare(
         `WITH viewer AS (SELECT ? AS id)
         SELECT 1 FROM event_message m JOIN event e ON e.id=m.event_id CROSS JOIN viewer
         WHERE m.id=? AND e.id=? AND m.user_id=viewer.id AND m.kind='message'
-          AND m.body=? AND m.blast=? AND m.deleted_at IS NULL AND ${allowed}`,
+          AND m.body=? AND m.blast=? AND m.audience IS ? AND m.deleted_at IS NULL
+          AND m.photo_key IS (SELECT object_key FROM event_photo_upload WHERE user_id=viewer.id AND id=?)
+          AND ${allowed}`,
       )
-      .bind(actor, id, event, body, Number(blast))
+      .bind(actor, id, event, body, Number(blast), audience, photo)
       .first(),
   );
+}
+
+// Anyone who can post in an event can stage one processed photo for a
+// message. A retry with the same upload ID converges on the first result.
+export async function saveMessagePhoto(
+  env: Env,
+  actor: string,
+  event: string,
+  upload: string,
+  request: Request,
+) {
+  if (!env.IMAGES)
+    throw new PhotoError('Photo processing is unavailable.', 503);
+  const eligible = `WITH viewer AS (SELECT ? AS id) SELECT e.id FROM event e CROSS JOIN viewer
+    WHERE e.id=? AND ${participating}`;
+  if (!(await env.DB.prepare(eligible).bind(actor, event).first()))
+    return 'missing';
+  const attempt = `event-message/${upload}`;
+  const state = await reservePhoto(env.DB, actor, attempt);
+  if (state !== 'reserved') return state;
+  try {
+    const photo = await processPhoto(env.IMAGES, await readPhoto(request));
+    const key = `events/messages/${crypto.randomUUID()}.webp`;
+    await reserveStorage(env.DB, actor, key, photo.bytes.length);
+    await env.PHOTOS.put(key, photo.bytes, {
+      httpMetadata: { contentType: 'image/webp' },
+    });
+    const saved = await env.DB.batch([
+      env.DB.prepare(
+        `WITH viewer AS (SELECT ? AS id)
+        INSERT INTO event_photo_upload(user_id,id,event_id,object_key,width,height,created_at)
+        SELECT viewer.id,?,e.id,?,?,?,? FROM event e CROSS JOIN viewer
+        WHERE e.id=? AND ${participating} ON CONFLICT DO NOTHING`,
+      ).bind(actor, upload, key, photo.width, photo.height, Date.now(), event),
+      env.DB.prepare(
+        "UPDATE photo_attempt SET state=CASE WHEN EXISTS(SELECT 1 FROM event_photo_upload WHERE user_id=? AND id=? AND object_key=?) THEN 'done' ELSE 'failed' END WHERE id=?",
+      ).bind(actor, upload, key, `${actor}:${attempt}`),
+    ]);
+    return saved[0].meta.changes ? 'done' : 'missing';
+  } catch (error) {
+    await env.DB.prepare(
+      "UPDATE photo_attempt SET state='failed' WHERE id=? AND state='pending'",
+    )
+      .bind(`${actor}:${attempt}`)
+      .run();
+    throw error;
+  }
+}
+
+// A message photo is visible exactly where its message is.
+export async function messagePhotoKey(
+  db: D1Database,
+  viewer: string,
+  event: string,
+  message: string,
+) {
+  const row = await db
+    .prepare(
+      `WITH viewer AS (SELECT ? AS id) SELECT m.photo_key AS photoKey
+      FROM event e CROSS JOIN viewer JOIN event_message m ON m.event_id=e.id
+      WHERE e.id=? AND m.id=? AND m.photo_key IS NOT NULL AND ${participating}
+        AND ${readableMessage}`,
+    )
+    .bind(viewer, event, message)
+    .first<{ photoKey: string }>();
+  return row?.photoKey ?? null;
 }
 // Authors and hosts can remove ordinary messages.
 export async function deleteMessage(
@@ -1022,19 +1182,19 @@ export async function updateAppearance(
   const result = await db
     .prepare(
       `WITH viewer AS (SELECT ? AS id)
-    UPDATE event SET color_theme=?,font_pairing_v2=?
+    UPDATE event SET theme=?,font_pairing_v2=?
     WHERE id=? AND cancelled_at IS NULL
-      AND ((color_theme=? AND ${eventFont('event')}=?) OR (color_theme=? AND ${eventFont('event')}=?))
+      AND ((${eventTheme('event')}=? AND ${eventFont('event')}=?) OR (${eventTheme('event')}=? AND ${eventFont('event')}=?))
       AND EXISTS(SELECT 1 FROM event e CROSS JOIN viewer WHERE e.id=event.id AND ${hostOf})`,
     )
     .bind(
       actor,
-      appearance.colorTheme,
+      appearance.theme,
       appearance.fontPairing,
       id,
-      expected.colorTheme,
+      expected.theme,
       expected.fontPairing,
-      appearance.colorTheme,
+      appearance.theme,
       appearance.fontPairing,
     )
     .run();
@@ -1221,8 +1381,12 @@ export async function cleanupEvents(db: D1Database, bucket: R2Bucket) {
   for (const row of due.results) {
     if (
       await db
-        .prepare('SELECT 1 FROM event WHERE object_key=? OR thumbnail_key=?')
-        .bind(row.object_key, row.object_key)
+        .prepare(
+          `SELECT 1 FROM event WHERE object_key=?1 OR thumbnail_key=?1
+          UNION ALL SELECT 1 FROM event_message m JOIN event e ON e.id=m.event_id
+          WHERE m.photo_key=?1 AND m.deleted_at IS NULL AND e.state='published'`,
+        )
+        .bind(row.object_key)
         .first()
     )
       continue;
@@ -1250,6 +1414,12 @@ export async function cleanupEvents(db: D1Database, bucket: R2Bucket) {
         'DELETE FROM event_claim WHERE token_hash IN(SELECT token_hash FROM event_claim WHERE expires_at<=? LIMIT 100)',
       )
       .bind(now),
+    // Staged message photos left unattached; their objects clean up separately.
+    db
+      .prepare(
+        'DELETE FROM event_photo_upload WHERE rowid IN(SELECT rowid FROM event_photo_upload WHERE created_at<? LIMIT 100)',
+      )
+      .bind(now - 86400000),
     // Retired email invitations never grant access; drain their addresses.
     db.prepare(
       'DELETE FROM event_host_invite WHERE rowid IN(SELECT rowid FROM event_host_invite LIMIT 100)',

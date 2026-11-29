@@ -195,6 +195,12 @@ export async function cleanupAccounts(db: D1Database) {
           "UPDATE event_message SET body='',deleted_at=? WHERE id IN(SELECT id FROM event_message WHERE user_id=? AND deleted_at IS NULL LIMIT 100)",
         )
         .bind(Date.now(), id),
+      // Staged message photos; their objects are already queued for cleanup.
+      db
+        .prepare(
+          'DELETE FROM event_photo_upload WHERE rowid IN(SELECT rowid FROM event_photo_upload WHERE user_id=? LIMIT 100)',
+        )
+        .bind(id),
       db
         .prepare(
           'DELETE FROM bug_report WHERE rowid IN(SELECT rowid FROM bug_report WHERE user_id=? LIMIT 100)',
@@ -222,6 +228,7 @@ export async function cleanupAccounts(db: D1Database) {
   AND NOT EXISTS(SELECT 1 FROM event_access WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM event_message WHERE user_id=account_deletion.user_id AND deleted_at IS NULL)
   AND NOT EXISTS(SELECT 1 FROM bug_report WHERE user_id=account_deletion.user_id)
+  AND NOT EXISTS(SELECT 1 FROM event_photo_upload WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM invitation WHERE recipient_email=account_deletion.email_to_redact)
   AND NOT EXISTS(SELECT 1 FROM invite_link WHERE inviter_id=account_deletion.user_id AND (token_encrypted IS NOT NULL OR revoked_at IS NULL))`,
         )

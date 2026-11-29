@@ -58,3 +58,22 @@ Recorded November 3, 2026, when the feed and profile grids moved to loading as y
 **Signal.** Workers analytics or D1 query insights showing `/api/posts` requests per member session, or feed rows read per request, climbing well above the page count members actually view.
 
 **Fix.** Cap the reread depth, for example by rereading only the last few pages from the remembered cursor before them instead of the whole chain, accepting that earlier rows come from the older snapshot.
+
+## Event message photos
+
+Recorded November 29, 2026, when photos in event messages shipped (migration 0043).
+
+**Cause.** Each message photo is one image transformation and one stored object (about 100–600 KB at a 1600px long edge), drawn from the same allowances as posts, profile photos, and covers: five uploads per member per day, 150 per day and 3,500 transformation units per month across everyone, and the 250 MB per-member and global storage budgets. A busy event can spend the shared daily and monthly allowances that ordinary posting needs.
+
+**Cost.** Transformations and stored bytes grow with photos posted at events; photos stay until their message or event is deleted. Media reads revalidate on every view, so each look at an event's activity reauthorizes each visible photo.
+
+**Signal.** Message photos uploaded in the last day and stored in total:
+
+```sql
+SELECT COUNT(*) FROM photo_attempt WHERE id LIKE '%:event-message/%' AND created_at>unixepoch()*1000-86400000;
+SELECT COUNT(*),COALESCE(SUM(s.bytes),0) FROM event_message m JOIN stored_object s ON s.object_key=m.photo_key WHERE m.deleted_at IS NULL;
+```
+
+Act when message photos approach a third of the daily or monthly transformation allowance, or when members hit the upload limit at events.
+
+**Fix.** Give event photos their own per-event daily allowance, measure transformation headroom before raising shared limits, and consider letting the browser cache message photos privately like post photos (their bytes never change) once that is approved.

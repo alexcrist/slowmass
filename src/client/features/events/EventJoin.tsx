@@ -3,7 +3,7 @@ import { useApiResource } from '../../api/useApiResource';
 import { EventPreviewSummary } from './EventPreview';
 import { eventWhen } from './time';
 import type { EventView } from './types';
-import { useEventAppearance } from './useEventAppearance';
+import { EventTheme } from './EventTheme';
 
 // Someone who signed in through an event's link names themselves before seeing
 // its details. Until then the event shows what its signed-out preview does,
@@ -23,9 +23,9 @@ export function EventJoin({
     initialEvent ? { event: initialEvent } : undefined,
   );
   const event = data?.event;
-  useEventAppearance(event?.appearance);
   return (
     <>
+      <EventTheme appearance={event?.appearance} />
       {event ? (
         <EventPreviewSummary
           title={event.title}

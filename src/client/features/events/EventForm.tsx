@@ -29,10 +29,10 @@ import {
   type EventAppearance,
 } from '../../../shared/event-appearance';
 import { EventAppearanceDialog } from './EventAppearanceDialog';
-import { useEventAppearance } from './useEventAppearance';
-import { EventDateIcon, EventLocationIcon, EventTimeIcon } from './EventIcons';
+import { EventTheme } from './EventTheme';
+import { EventLocationIcon } from './EventIcons';
 import { EventHosts } from './EventHosts';
-import { EventHostRow } from './EventSummary';
+import { DateBadge, EventHostRow } from './EventSummary';
 
 function nextDay(date: string) {
   const [year, month, day] = date.split('-').map(Number);
@@ -171,12 +171,9 @@ export function EventForm({
   );
   const [appearancePreview, setAppearancePreview] =
     useState<EventAppearance | null>(null);
-  const [appearanceDialog, setAppearanceDialog] = useState<
-    'color' | 'fonts' | null
-  >(null);
-  useEventAppearance(appearancePreview ?? appearance);
+  const [appearanceDialog, setAppearanceDialog] = useState(false);
   function closeAppearance() {
-    setAppearanceDialog(null);
+    setAppearanceDialog(false);
     setAppearancePreview(null);
   }
   const timeZone = event?.timeZone ?? currentTimeZone();
@@ -316,30 +313,35 @@ export function EventForm({
   const zone = zoneAt === null ? null : zoneName(zoneAt, timeZone);
   return (
     <>
+      <EventTheme appearance={appearancePreview ?? appearance} />
       <form onSubmit={(submit) => void save(submit)}>
         <fieldset
           className="event-appearance-controls"
           disabled={busy || Boolean(editing)}
         >
           <legend className="visually-hidden">Appearance</legend>
-          <div className="actions">
-            <button
-              type="button"
-              className="event-color-button"
-              aria-haspopup="dialog"
-              onClick={() => setAppearanceDialog('color')}
+          <button
+            type="button"
+            className="event-style-button"
+            aria-haspopup="dialog"
+            onClick={() => setAppearanceDialog(true)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              Color theme
-            </button>
-            <button
-              type="button"
-              className="event-font-button"
-              aria-haspopup="dialog"
-              onClick={() => setAppearanceDialog('fonts')}
-            >
-              Fonts
-            </button>
-          </div>
+              <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.3-4-7.8-9-7.8Z" />
+              <circle cx="7.5" cy="11" r="1" />
+              <circle cx="10.5" cy="7.5" r="1" />
+              <circle cx="15" cy="7.5" r="1" />
+            </svg>
+            Style
+          </button>
         </fieldset>
         <div className="event">
           <div
@@ -413,7 +415,7 @@ export function EventForm({
             )}
           </div>
           <div className="event-main">
-            <div className="event-details">
+            <div className="event-details event-heading">
               <div className="event-title-row">
                 <h2 className="event-title">
                   <InlineField
@@ -430,101 +432,122 @@ export function EventForm({
                   />
                 </h2>
               </div>
-              <div className="event-information">
-                <p className="event-detail-row event-when">
-                  <EventDateIcon />
-                  <PickerField
-                    id="event-date"
-                    type="date"
-                    aria-label="Date"
-                    required
-                    value={date}
-                    disabled={busy}
-                    onChange={(change) => changed(setDate)(change.target.value)}
-                  >
-                    <strong
-                      className={dateText ? undefined : 'event-placeholder'}
+              {hosts.length > 0 && (
+                <div className="event-edit-hosts">
+                  <EventHostRow hosts={hosts} linked={false} />
+                  {event && (
+                    <button
+                      type="button"
+                      className="compact-button"
+                      disabled={busy}
+                      aria-haspopup="dialog"
+                      onClick={() => setHostsOpen(true)}
                     >
-                      {dateText ?? 'Choose a date'}
-                    </strong>
-                  </PickerField>
-                </p>
-                <p className="event-detail-row event-when">
-                  <EventTimeIcon />
-                  <span className="event-time-parts">
+                      Add hosts
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="event-card event-information">
+                <div className="event-detail-row event-when">
+                  <DateBadge at={day} timeZone={timeZone} />
+                  <span className="event-when-text">
                     <PickerField
-                      id="event-start"
-                      type="time"
-                      aria-label="Start time"
+                      id="event-date"
+                      type="date"
+                      aria-label="Date"
                       required
-                      value={startTime}
+                      value={date}
                       disabled={busy}
                       onChange={(change) =>
-                        changed(setStartTime)(change.target.value)
+                        changed(setDate)(change.target.value)
                       }
                     >
-                      {startTime ? (
-                        clockTime(startTime)
-                      ) : (
-                        <span className="event-placeholder">
-                          Choose a start time
-                        </span>
-                      )}
+                      <strong
+                        className={dateText ? undefined : 'event-placeholder'}
+                      >
+                        {dateText ?? 'Choose a date'}
+                      </strong>
                     </PickerField>
-                    {startTime && (
-                      <>
-                        <span aria-hidden="true">–</span>
-                        <PickerField
-                          id="event-end"
-                          type="time"
-                          aria-label="End time (optional)"
-                          value={endTime}
-                          disabled={busy}
-                          onChange={(change) =>
-                            changed(setEndTime)(change.target.value)
-                          }
-                        >
-                          {endTime ? (
-                            <>
-                              {clockTime(endTime)}
-                              {endsNextDay(startTime, endTime) && (
-                                <span className="event-placeholder">
-                                  {' '}
-                                  next day
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <span className="event-placeholder">End time</span>
-                          )}
-                        </PickerField>
-                        {zone && <span>{zone}</span>}
-                        {endTime && (
-                          <button
-                            type="button"
-                            className="icon-button event-clear-time"
-                            aria-label="Remove end time"
-                            disabled={busy}
-                            onClick={() => changed(setEndTime)('')}
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.8"
-                              strokeLinecap="round"
-                            >
-                              <path d="M6 6l12 12M18 6 6 18" />
-                            </svg>
-                          </button>
+                    <span className="event-time-parts">
+                      <PickerField
+                        id="event-start"
+                        type="time"
+                        aria-label="Start time"
+                        required
+                        value={startTime}
+                        disabled={busy}
+                        onChange={(change) =>
+                          changed(setStartTime)(change.target.value)
+                        }
+                      >
+                        {startTime ? (
+                          clockTime(startTime)
+                        ) : (
+                          <span className="event-placeholder">
+                            Choose a start time
+                          </span>
                         )}
-                      </>
-                    )}
+                      </PickerField>
+                      {startTime && (
+                        <>
+                          <span aria-hidden="true">–</span>
+                          <PickerField
+                            id="event-end"
+                            type="time"
+                            aria-label="End time (optional)"
+                            value={endTime}
+                            disabled={busy}
+                            onChange={(change) =>
+                              changed(setEndTime)(change.target.value)
+                            }
+                          >
+                            {endTime ? (
+                              <>
+                                {clockTime(endTime)}
+                                {endsNextDay(startTime, endTime) && (
+                                  <span className="event-placeholder">
+                                    {' '}
+                                    next day
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="event-placeholder">
+                                End time
+                              </span>
+                            )}
+                          </PickerField>
+                          {zone && <span>{zone}</span>}
+                          {endTime && (
+                            <button
+                              type="button"
+                              className="icon-button event-clear-time"
+                              aria-label="Remove end time"
+                              disabled={busy}
+                              onClick={() => changed(setEndTime)('')}
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                              >
+                                <path d="M6 6l12 12M18 6 6 18" />
+                              </svg>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </span>
                   </span>
-                </p>
+                </div>
                 <p className="event-detail-row event-location">
-                  <EventLocationIcon />
+                  <span className="event-detail-icon">
+                    <EventLocationIcon />
+                  </span>
                   <InlineField
                     id="event-location"
                     aria-label="Location"
@@ -537,37 +560,21 @@ export function EventForm({
                     }
                   />
                 </p>
-                {hosts.length > 0 && (
-                  <div className="event-edit-hosts">
-                    <EventHostRow hosts={hosts} linked={false} />
-                    {event && (
-                      <button
-                        type="button"
-                        className="compact-button"
-                        disabled={busy}
-                        aria-haspopup="dialog"
-                        onClick={() => setHostsOpen(true)}
-                      >
-                        Add hosts
-                      </button>
-                    )}
-                  </div>
-                )}
-                <p className="event-description">
-                  <InlineField
-                    id="event-description"
-                    aria-label="Description"
-                    placeholder="Add a description"
-                    multiline
-                    maxLength={4000}
-                    value={description}
-                    disabled={busy}
-                    onChange={(change) =>
-                      changed(setDescription)(change.target.value)
-                    }
-                  />
-                </p>
               </div>
+              <p className="event-description">
+                <InlineField
+                  id="event-description"
+                  aria-label="Description"
+                  placeholder="Add a description"
+                  multiline
+                  maxLength={4000}
+                  value={description}
+                  disabled={busy}
+                  onChange={(change) =>
+                    changed(setDescription)(change.target.value)
+                  }
+                />
+              </p>
             </div>
             <div className="event-details">
               {busy && <PhotoProgress progress={progress} />}
@@ -607,14 +614,13 @@ export function EventForm({
       {appearanceDialog && (
         <EventAppearanceDialog
           id={event?.id}
-          kind={appearanceDialog}
           appearance={appearance}
           onPreview={setAppearancePreview}
           onClose={closeAppearance}
           onReloaded={setAppearance}
           onSaved={(saved) => {
             if (
-              saved.colorTheme !== appearance.colorTheme ||
+              saved.theme !== appearance.theme ||
               saved.fontPairing !== appearance.fontPairing
             )
               changed(setAppearance)(saved);

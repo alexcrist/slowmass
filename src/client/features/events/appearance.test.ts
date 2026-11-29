@@ -4,13 +4,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
-  colorThemes,
+  themes,
   fontPairings,
   parseAppearance,
   type EventAppearance,
 } from '../../../shared/event-appearance';
 import { appearanceDocument } from '../../../../tests/support/appearance-document';
-import { palettes, pairings } from './appearance';
+import { palettes, pairings, scatterStars } from './appearance';
 import { useEventAppearance } from './useEventAppearance';
 
 let renderer: ReactTestRenderer | undefined;
@@ -30,10 +30,12 @@ function contrast(a: string, b: string) {
   const values = [luminance(a), luminance(b)].sort((a, b) => b - a);
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
-it('keeps readable text, action labels and focus indicators across light and evening palettes', () => {
+it('keeps readable text, action labels and focus indicators across light and evening themes', () => {
   for (const [name, p] of Object.entries(palettes)) {
-    for (const background of [p.paper, p.surface, p.hover]) {
-      for (const foreground of [p.ink, p.detail, p.danger])
+    // Text sits on dialogs, inputs and hover fills, and over every stop of
+    // the backdrop gradient (cards only add a wash of the same tones).
+    for (const background of [p.paper, p.surface, p.hover, ...p.canvas]) {
+      for (const foreground of [p.ink, p.detail, p.danger, p.muted])
         expect(
           contrast(foreground, background),
           `${name}: ${foreground} on ${background}`,
@@ -69,13 +71,36 @@ it('keeps readable text, action labels and focus indicators across light and eve
       ).toBeGreaterThanOrEqual(3);
   }
 });
+it('scatters stars irregularly but in the same places every time', () => {
+  const stars = scatterStars(110, 9311);
+  expect(scatterStars(110, 9311)).toEqual(stars);
+  expect(scatterStars(110, 7151)).not.toEqual(stars);
+  for (const star of stars) {
+    expect(star.x).toBeGreaterThanOrEqual(0);
+    expect(star.x).toBeLessThanOrEqual(100);
+    expect(star.y).toBeGreaterThanOrEqual(0);
+    expect(star.y).toBeLessThanOrEqual(100);
+    expect(star.delay).toBeLessThanOrEqual(0);
+  }
+  // No lattice: positions rarely repeat, and spacing along each axis varies.
+  expect(new Set(stars.map((star) => star.x)).size).toBeGreaterThan(90);
+  const xs = stars.map((star) => star.x).sort((a, b) => a - b);
+  const gaps = new Set(xs.slice(1).map((x, index) => x - xs[index]));
+  expect(gaps.size).toBeGreaterThan(30);
+  // Mostly small dim dots with a few larger four-pointed glints.
+  const sparkles = stars.filter((star) => star.sparkle).length;
+  expect(sparkles).toBeGreaterThan(0);
+  expect(sparkles).toBeLessThan(stars.length / 3);
+  expect(new Set(stars.map((star) => star.duration)).size).toBeGreaterThan(20);
+});
 it('accepts only the curated contract, with complete presentation definitions', () => {
-  expect(Object.keys(palettes)).toEqual([...colorThemes]);
+  expect(Object.keys(palettes)).toEqual([...themes]);
+  expect(themes.length).toBeLessThanOrEqual(5);
   expect(Object.keys(pairings)).toEqual([...fontPairings]);
-  for (const colorTheme of colorThemes)
+  for (const theme of themes)
     for (const fontPairing of fontPairings)
-      expect(parseAppearance({ colorTheme, fontPairing })).toEqual({
-        colorTheme,
+      expect(parseAppearance({ theme, fontPairing })).toEqual({
+        theme,
         fontPairing,
       });
   for (const value of [
@@ -83,8 +108,11 @@ it('accepts only the curated contract, with complete presentation definitions', 
     [],
     'pool',
     {},
-    { colorTheme: 'constructor', fontPairing: 'classic' },
-    { colorTheme: 'pool', fontPairing: 'url(https://example.com/font)' },
+    { theme: 'constructor', fontPairing: 'classic' },
+    { theme: 'pool', fontPairing: 'url(https://example.com/font)' },
+    // Retired color themes are read through the server's map, never accepted.
+    { theme: 'wine', fontPairing: 'classic' },
+    { colorTheme: 'pool', fontPairing: 'classic' },
   ])
     expect(parseAppearance(value)).toBeNull();
 });
@@ -109,7 +137,7 @@ it('applies heading fonts only during an event and restores root styles and brow
   await act(async () =>
     renderer?.update(
       createElement(Page, {
-        appearance: { colorTheme: 'wine', fontPairing: 'classic' },
+        appearance: { theme: 'disco', fontPairing: 'classic' },
       }),
     ),
   );
@@ -119,16 +147,17 @@ it('applies heading fonts only during an event and restores root styles and brow
   // Body text, navigation, and the logo keep the app's own faces.
   expect(root.style.getPropertyValue('--body-font')).toBe('');
   expect(root.style.getPropertyValue('--wordmark-font')).toBe('');
-  expect(root.style.getPropertyValue('--ink')).toBe(palettes.wine.ink);
+  expect(root.style.getPropertyValue('--ink')).toBe(palettes.disco.ink);
   expect(root.style.getPropertyValue('--control-line')).toBe(
-    palettes.wine.controlLine,
+    palettes.disco.controlLine,
   );
   expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
-  expect(themeColor.getAttribute('content')).toBe(palettes.wine.nav);
+  expect(root.style.getPropertyValue('--card')).toBe(palettes.disco.card);
+  expect(themeColor.getAttribute('content')).toBe(palettes.disco.nav);
   await act(async () =>
     renderer?.update(
       createElement(Page, {
-        appearance: { colorTheme: 'pool', fontPairing: 'bungee-shade' },
+        appearance: { theme: 'pool', fontPairing: 'bungee-shade' },
       }),
     ),
   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useEventAppearance } from './useEventAppearance';
+import { EventTheme } from './EventTheme';
 import { api, jsonRequest } from '../../api';
 import { useApiResource } from '../../api/useApiResource';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -123,7 +123,6 @@ export function EventPage({
   const [messageId] = useState(() => crypto.randomUUID());
   const [updateBlastsSent, setUpdateBlastsSent] = useState(0);
   const event = data?.event;
-  useEventAppearance(event?.appearance);
   // Opening the event shows its answers and co-host invitations.
   useOpenedActivity(
     event
@@ -204,6 +203,7 @@ export function EventPage({
   const sharing = managing && Boolean(url);
   return (
     <article className="event">
+      <EventTheme appearance={event.appearance} />
       <EventCover event={event} />
       <div className="event-main">
         <EventSummary
@@ -296,20 +296,31 @@ export function EventPage({
             </div>
           )}
           {open ? (
-            <EventAnswers
-              value={event.viewer.response}
-              busy={busy}
-              onAnswer={answer}
-            />
+            // Until the member answers, the choices stay in reach at the
+            // bottom of the screen while they read the details.
+            <section
+              className="event-card event-rsvp"
+              data-pending={event.viewer.response === null || undefined}
+              aria-labelledby={`rsvp-${id}`}
+            >
+              <h2 id={`rsvp-${id}`}>
+                {event.viewer.response ? 'Your RSVP' : 'Are you going?'}
+              </h2>
+              <EventAnswers
+                value={event.viewer.response}
+                busy={busy}
+                onAnswer={answer}
+              />
+            </section>
           ) : (
-            <p>Answers are closed.</p>
+            <p className="event-card">Answers are closed.</p>
           )}
           {failure && !dialog && <p role="alert">{failure}</p>}
           {updateBlastsSent > 0 && <p role="status">Update blast sent.</p>}
           {event.counts ? (
             <>
               <section
-                className="event-guests"
+                className="event-card event-guests"
                 aria-labelledby={`guests-${id}`}
               >
                 <EventGuests
@@ -320,7 +331,10 @@ export function EventPage({
                   linkProfiles={linkProfiles}
                 />
               </section>
-              <section aria-labelledby={`activity-${id}`}>
+              <section
+                className="event-card event-activity"
+                aria-labelledby={`activity-${id}`}
+              >
                 <h2 id={`activity-${id}`}>Activity</h2>
                 <EventLog
                   id={id}
@@ -331,7 +345,7 @@ export function EventPage({
             </>
           ) : (
             <section
-              className="event-guests-locked"
+              className="event-card event-guests-locked"
               aria-labelledby={`guests-${id}`}
             >
               <h2 id={`guests-${id}`}>
@@ -355,6 +369,7 @@ export function EventPage({
       {dialog === 'update-blast' && managing && (
         <EventUpdateBlastDialog
           id={id}
+          counts={event.counts}
           onClose={closeDialog}
           onSent={() => {
             closeDialog();

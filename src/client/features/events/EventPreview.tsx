@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { jsonRequest } from '../../api';
 import type { EventAppearance } from '../../../shared/event-appearance';
-import { useEventAppearance } from './useEventAppearance';
+import { EventTheme } from './EventTheme';
 
 export type EventPreviewDetails = {
   appearance: EventAppearance;
@@ -51,7 +51,6 @@ export function EventPreview({
   token: string;
   preview: EventPreviewDetails;
 }) {
-  useEventAppearance(preview.appearance);
   const [photo, setPhoto] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -79,38 +78,41 @@ export function EventPreview({
     };
   }, [token, attempt]);
   return (
-    <EventPreviewSummary
-      title={preview.title}
-      date={preview.date}
-      width={preview.width}
-      height={preview.height}
-    >
-      {failed ? (
-        <div role="status">
-          <p>Couldn’t load the event photo.</p>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setPhoto(null);
-              setFailed(false);
-              setAttempt((value) => value + 1);
-            }}
-          >
-            Try photo again
-          </button>
-        </div>
-      ) : photo ? (
-        <img
-          src={photo}
-          width={preview.width}
-          height={preview.height}
-          alt={`Cover photo for ${preview.title}`}
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <p role="status">Loading event photo…</p>
-      )}
-    </EventPreviewSummary>
+    <>
+      <EventTheme appearance={preview.appearance} />
+      <EventPreviewSummary
+        title={preview.title}
+        date={preview.date}
+        width={preview.width}
+        height={preview.height}
+      >
+        {failed ? (
+          <div role="status">
+            <p>Couldn’t load the event photo.</p>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setPhoto(null);
+                setFailed(false);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              Try photo again
+            </button>
+          </div>
+        ) : photo ? (
+          <img
+            src={photo}
+            width={preview.width}
+            height={preview.height}
+            alt={`Cover photo for ${preview.title}`}
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <p role="status">Loading event photo…</p>
+        )}
+      </EventPreviewSummary>
+    </>
   );
 }

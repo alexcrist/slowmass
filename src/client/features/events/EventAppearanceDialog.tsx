@@ -1,17 +1,41 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  colorThemes,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
+import {
   fontPairings,
+  themes,
   type EventAppearance,
+  type Theme,
 } from '../../../shared/event-appearance';
 import { api, jsonRequest } from '../../api';
 import { Dialog } from '../../ui/Dialog';
 import { palettes, pairings } from './appearance';
 import type { EventView } from './types';
 
+// A still miniature of the theme's backdrop: its gradient with the glows in
+// place, for the picker's tiles.
+function themeSwatch(theme: Theme) {
+  const palette = palettes[theme];
+  return [
+    ...palette.glows.map(
+      (glow) =>
+        `radial-gradient(${glow.stretch * 60}% 60% at ${glow.x}% ${glow.y}%, ${glow.color}, transparent)`,
+    ),
+    `linear-gradient(180deg, ${palette.canvas.join(', ')})`,
+  ].join(', ');
+}
+
+type Tab = 'theme' | 'font';
+
+// One Style dialog with Theme and Font tabs. Choices preview on the page
+// behind it immediately; Save keeps them and Cancel restores the saved look.
 export function EventAppearanceDialog({
   id,
-  kind,
   appearance,
   onPreview,
   onClose,
@@ -21,13 +45,14 @@ export function EventAppearanceDialog({
   // New events keep selections in the form until creation; existing events
   // save independently with the current appearance as a concurrency guard.
   id?: string;
-  kind: 'color' | 'fonts';
   appearance: EventAppearance;
   onPreview: (appearance: EventAppearance) => void;
   onClose: () => void;
   onReloaded: (appearance: EventAppearance) => void;
   onSaved: (appearance: EventAppearance) => void;
 }) {
+  const tabsId = useId();
+  const [tab, setTab] = useState<Tab>('theme');
   const [expected, setExpected] = useState(appearance);
   const [draft, setDraft] = useState(appearance);
   const [pending, setPending] = useState<'save' | 'reload' | null>(null);
@@ -108,47 +133,80 @@ export function EventAppearanceDialog({
       }
     }
   }
+  function moveTab(event: KeyboardEvent) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = tab === 'theme' ? 'font' : 'theme';
+    setTab(next);
+    document.getElementById(`${tabsId}-${next}-tab`)?.focus();
+  }
   return (
-    <Dialog
-      title={kind === 'color' ? 'Color theme' : 'Fonts'}
-      onClose={onClose}
-      busy={busy}
-    >
+    <Dialog title="Style" onClose={onClose} busy={busy}>
+      <div
+        className="appearance-tabs"
+        role="tablist"
+        aria-label="Style"
+        onKeyDown={moveTab}
+      >
+        {(['theme', 'font'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            id={`${tabsId}-${value}-tab`}
+            aria-selected={tab === value}
+            aria-controls={`${tabsId}-${value}`}
+            tabIndex={tab === value ? 0 : -1}
+            onClick={() => setTab(value)}
+          >
+            {value === 'theme' ? 'Theme' : 'Font'}
+          </button>
+        ))}
+      </div>
       <form onSubmit={(event) => void save(event)}>
-        {kind === 'color' ? (
-          <fieldset className="appearance-fieldset" disabled={busy}>
-            <legend className="visually-hidden">Color theme</legend>
-            <div className="appearance-colors">
-              {colorThemes.map((id) => {
-                const palette = palettes[id];
-                return (
-                  <label key={id} className="appearance-color">
-                    <input
-                      type="radio"
-                      name="event-color"
-                      value={id}
-                      checked={draft.colorTheme === id}
-                      onChange={() => preview({ ...draft, colorTheme: id })}
-                    />
-                    <span
-                      className="appearance-swatch"
-                      aria-hidden="true"
-                      style={{
-                        background: palette.paper,
-                        color: palette.detail,
-                        borderColor: palette.controlLine,
-                      }}
-                    >
-                      Aa
-                    </span>
-                    <span>{palette.name}</span>
-                  </label>
-                );
-              })}
+        {tab === 'theme' ? (
+          <fieldset
+            className="appearance-fieldset"
+            disabled={busy}
+            role="tabpanel"
+            id={`${tabsId}-theme`}
+            aria-labelledby={`${tabsId}-theme-tab`}
+          >
+            <legend className="visually-hidden">Theme</legend>
+            <div className="appearance-themes">
+              {themes.map((id) => (
+                <label key={id} className="appearance-theme">
+                  <input
+                    className="visually-hidden"
+                    type="radio"
+                    name="event-theme"
+                    value={id}
+                    checked={draft.theme === id}
+                    onChange={() => preview({ ...draft, theme: id })}
+                  />
+                  <span
+                    className="appearance-swatch"
+                    aria-hidden="true"
+                    style={{
+                      background: themeSwatch(id),
+                      color: palettes[id].detail,
+                    }}
+                  >
+                    Aa
+                  </span>
+                  <span>{palettes[id].name}</span>
+                </label>
+              ))}
             </div>
           </fieldset>
         ) : (
-          <fieldset className="appearance-fieldset" disabled={busy}>
+          <fieldset
+            className="appearance-fieldset"
+            disabled={busy}
+            role="tabpanel"
+            id={`${tabsId}-font`}
+            aria-labelledby={`${tabsId}-font-tab`}
+          >
             <legend className="visually-hidden">Fonts</legend>
             <div className="appearance-fonts">
               {fontPairings.map((id) => (
@@ -194,9 +252,7 @@ export function EventAppearanceDialog({
               ? 'Saving…'
               : pending === 'reload'
                 ? 'Loading…'
-                : kind === 'color'
-                  ? 'Save color theme'
-                  : 'Save fonts'}
+                : 'Save style'}
           </button>
         </div>
       </form>

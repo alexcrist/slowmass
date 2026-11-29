@@ -40,5 +40,6 @@
   "0039_post_alerts.sql": "automatic",
   "0040_cancellation_email.sql": "automatic",
   "0041_comment_activity.sql": "automatic",
-  "0042_bug_reports.sql": "automatic"
+  "0042_bug_reports.sql": "automatic",
+  "0043_event_looks.sql": "automatic"
 }

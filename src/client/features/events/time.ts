@@ -141,3 +141,11 @@ export function eventStart({ startsAt, timeZone }: When) {
     timeZoneName: 'short',
   }).format(startsAt);
 }
+
+// The calendar-page badge beside the date: a short month over the day, in
+// the event's time zone.
+export function dateBadge(ms: number, timeZone: string) {
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone, ...options }).format(ms);
+  return { month: format({ month: 'short' }), day: format({ day: 'numeric' }) };
+}

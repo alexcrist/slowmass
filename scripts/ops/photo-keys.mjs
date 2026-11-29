@@ -11,6 +11,12 @@ export function requiredPhotoKeys(db) {
   const events = db
     .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='event'")
     .get();
+  const messagePhotos =
+    events &&
+    db
+      .prepare('PRAGMA table_info(event_message)')
+      .all()
+      .some((column) => column.name === 'photo_key');
   return db
     .prepare(
       "SELECT object_key FROM post WHERE state='published' UNION SELECT object_key FROM avatar" +
@@ -22,6 +28,9 @@ export function requiredPhotoKeys(db) {
           : '') +
         (events
           ? " UNION SELECT object_key FROM event WHERE state='published' UNION SELECT thumbnail_key AS object_key FROM event WHERE state='published'"
+          : '') +
+        (messagePhotos
+          ? " UNION SELECT m.photo_key AS object_key FROM event_message m JOIN event e ON e.id=m.event_id WHERE e.state='published' AND m.deleted_at IS NULL AND m.photo_key IS NOT NULL"
           : ''),
     )
     .all();

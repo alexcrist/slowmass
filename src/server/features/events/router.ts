@@ -23,9 +23,11 @@ import {
   findEvent,
   listEvents,
   listGuests,
+  messagePhotoKey,
   parseCursor,
   originalAppearance,
   parseAppearance,
+  parseAudience,
   parseDetails,
   hostCandidates,
   parseMessage,
@@ -36,6 +38,7 @@ import {
   removePendingHost,
   respond,
   saveEventPhoto,
+  saveMessagePhoto,
   sendUpdateBlast,
   UPDATE_BLASTS_PER_DAY,
   updateEvent,
@@ -304,22 +307,60 @@ events.get('/:id/activity', async (c) => {
 events.post('/:id/messages', bodyLimit({ maxSize: 12000 }), async (c) => {
   const message = parseMessage(await json(c));
   if (!message)
-    return c.json({ error: 'Write a message up to 2,000 characters.' }, 400);
+    return c.json(
+      { error: 'Write a message up to 2,000 characters or add a photo.' },
+      400,
+    );
   return (await postMessage(
     c.env.DB,
     c.get('userId'),
     c.req.param('id'),
-    message.id,
-    message.body,
+    message,
   ))
     ? c.json({ id: message.id })
     : c.json(
         {
-          error:
-            'The message could not be posted. You can post up to 100 messages a day.',
+          error: message.photo
+            ? 'The message could not be posted. If the photo was chosen a while ago, choose it again. You can post up to 100 messages a day.'
+            : 'The message could not be posted. You can post up to 100 messages a day.',
         },
         409,
       );
+});
+// A message photo is processed and staged first, then attached by posting.
+events.put('/:id/message-photos/:upload', async (c) => {
+  const upload = c.req.param('upload');
+  if (!validId(upload))
+    return c.json({ error: 'A valid upload ID is required.' }, 400);
+  if (!c.env.IMAGES)
+    return c.json({ error: 'Photo processing is unavailable.' }, 503);
+  try {
+    const state = await saveMessagePhoto(
+      c.env,
+      c.get('userId'),
+      c.req.param('id'),
+      upload,
+      c.req.raw,
+    );
+    if (state === 'done') return c.json({ ok: true });
+    if (state === 'missing') return c.json(notFound, 404);
+    if (state === 'quota')
+      return c.json(
+        { error: 'Photo upload limit reached. Try again later.' },
+        429,
+      );
+    return c.json(
+      {
+        error:
+          'This upload is in progress or failed. Wait before retrying, or choose the photo again.',
+      },
+      409,
+    );
+  } catch (error) {
+    if (error instanceof PhotoError)
+      return c.json({ error: error.message }, error.status);
+    throw error;
+  }
 });
 events.delete('/:id/messages/:message', async (c) =>
   validId(c.req.param('message')) &&
@@ -333,9 +374,16 @@ events.delete('/:id/messages/:message', async (c) =>
     : c.json({ error: 'Message not found.' }, 404),
 );
 events.post('/:id/update-blasts', jsonLimit, async (c) => {
-  const message = parseMessage(await json(c));
-  if (!message)
+  const body = (await json(c)) as Record<string, unknown> | null;
+  const message = parseMessage(body && { id: body.id, body: body.body });
+  if (!message?.body)
     return c.json({ error: 'Write a message up to 2,000 characters.' }, 400);
+  const audience = parseAudience(body?.audience);
+  if (audience === undefined)
+    return c.json(
+      { error: 'Choose who gets the update: Going, Maybe, or Can’t go.' },
+      400,
+    );
   if (
     !(await sendUpdateBlast(
       c.env.DB,
@@ -343,6 +391,7 @@ events.post('/:id/update-blasts', jsonLimit, async (c) => {
       c.req.param('id'),
       message.id,
       message.body,
+      audience,
     ))
   )
     return c.json(
@@ -497,6 +546,21 @@ eventLinks.post('/photo', linkBodyLimit, async (c) => {
   return response ?? c.notFound();
 });
 
+// Message photos never change bytes, but access can end, so check every use.
+eventMedia.get('/:id/messages/:message', async (c) => {
+  const { id, message } = c.req.param();
+  if (!authConfigured(c.env) || !validId(id) || !validId(message))
+    return c.notFound();
+  const key = (
+    await readAsMember(c.env, c.req.raw.headers, (viewer) =>
+      messagePhotoKey(c.env.DB, viewer, id, message),
+    )
+  )?.value;
+  const response = key
+    ? await privatePhoto(c.env, key, c.executionCtx, c.req.raw, 'revalidate')
+    : null;
+  return response ?? c.notFound();
+});
 // Covers load with the session; no credential or public URL is involved.
 eventMedia.get('/:id', async (c) => {
   const size = c.req.query('size');
