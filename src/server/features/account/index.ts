@@ -197,6 +197,11 @@ export async function cleanupAccounts(db: D1Database) {
         .bind(Date.now(), id),
       db
         .prepare(
+          'DELETE FROM bug_report WHERE rowid IN(SELECT rowid FROM bug_report WHERE user_id=? LIMIT 100)',
+        )
+        .bind(id),
+      db
+        .prepare(
           "UPDATE invitation SET recipient_email='deleted:'||?,revoked_at=COALESCE(revoked_at,?),email_payload=NULL WHERE id IN(SELECT i.id FROM invitation i JOIN account_deletion d ON d.email_to_redact=i.recipient_email WHERE d.user_id=? LIMIT 100)",
         )
         .bind(id, Date.now(), id),
@@ -216,6 +221,7 @@ export async function cleanupAccounts(db: D1Database) {
   AND NOT EXISTS(SELECT 1 FROM event_response WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM event_access WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM event_message WHERE user_id=account_deletion.user_id AND deleted_at IS NULL)
+  AND NOT EXISTS(SELECT 1 FROM bug_report WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM invitation WHERE recipient_email=account_deletion.email_to_redact)
   AND NOT EXISTS(SELECT 1 FROM invite_link WHERE inviter_id=account_deletion.user_id AND (token_encrypted IS NOT NULL OR revoked_at IS NULL))`,
         )

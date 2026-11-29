@@ -14,6 +14,7 @@ export const sesEndpoint =
 export type SentEmail = {
   to: string[];
   bcc: string[];
+  replyTo: string[];
   subject: string;
   text: string;
 };
@@ -28,6 +29,7 @@ export async function readSesEmail(request: Request): Promise<SentEmail> {
     throw new Error('Unsigned SES request');
   const body = (await request.json()) as {
     Destination: { ToAddresses?: string[]; BccAddresses?: string[] };
+    ReplyToAddresses?: string[];
     Content: {
       Simple: { Subject: { Data: string }; Body: { Text: { Data: string } } };
     };
@@ -35,6 +37,7 @@ export async function readSesEmail(request: Request): Promise<SentEmail> {
   return {
     to: body.Destination.ToAddresses ?? [],
     bcc: body.Destination.BccAddresses ?? [],
+    replyTo: body.ReplyToAddresses ?? [],
     subject: body.Content.Simple.Subject.Data,
     text: body.Content.Simple.Body.Text.Data,
   };

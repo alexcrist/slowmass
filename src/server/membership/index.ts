@@ -69,6 +69,17 @@ export async function memberAccess(db: D1Database, userId: string) {
   return row ? { hasProfilePhoto: Boolean(row.hasProfilePhoto) } : null;
 }
 
+// The bootstrap root operates slowmass, so operator mail goes to its current
+// verified address. A deleted root has no address.
+export async function rootMemberEmail(db: D1Database): Promise<string | null> {
+  return db
+    .prepare(
+      `SELECT u.email FROM membership m JOIN user u ON u.id=m.user_id
+      WHERE m.invited_by IS NULL AND m.status='active' AND u.emailVerified=1`,
+    )
+    .first<string>('email');
+}
+
 // Without an invite or event link, only the configured first member can join,
 // and only while no membership exists.
 export async function canJoin(

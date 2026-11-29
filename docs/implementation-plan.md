@@ -111,6 +111,7 @@ Implemented behavior, permissions, and failure handling live in the [client even
 - [ ] Observe event notification delays under real use. The existing five-delivery batch and 24-hour queue lifetime can delay or expire large push fan-outs; Activity persists independently.
 - [ ] Confirm photo-upload recovery on affected devices and measure hosted processing latency; the exact causes of the reported upload incidents remain unverified.
 - [x] Take and verify a fresh production backup that includes event media and copy it off-device (October 24, 2026: 94 photo variants verified and uploaded to S3).
+- [ ] Send a production bug report and confirm it reaches the root member's inbox with the reporter as Reply-To. Local tests use a simulated SES boundary.
 - [ ] Complete the owner's event-flow review and confirm Google/Outlook saves and Apple calendar imports on real devices. Automated link/file tests do not exercise native app handoff; direct Outlook HTTP probes from the development environment return 417 even for its ordinary calendar page.
 
 These device checks require owner observations; do not perform browser or visual testing. Routine deployment and CI results are available in [GitHub Actions](https://github.com/alexcrist/slowmass/actions/workflows/ci.yml).

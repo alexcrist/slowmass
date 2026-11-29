@@ -6,7 +6,7 @@ New members give only a name, then choose a username and profile photo on one se
 
 [Install support](features/install/README.md) adds a standalone web-app manifest, mobile-only install instructions and browser install prompts where available.
 
-[Account deletion](features/account/README.md) is available from Settings.
+[Account deletion](features/account/README.md) and [bug reports](features/bug-reports/README.md) are available from Settings.
 
 [Shared UI controls](ui/README.md) provide native dialogs, overflow menus, link copy fields, the mail icon, and relative timestamps. [Local image decoding](images/README.md) is shared by the avatar and post crop editors.
 

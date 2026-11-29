@@ -16,6 +16,7 @@ import {
 import { Compose, PostDetail, PostList } from '../posts';
 import { InstallApp, InstallProvider } from '../install';
 import { InviteLinkDialog } from '../invite-links';
+import { BugReportForm } from '../bug-reports';
 import { ProfileForm, type Profile } from './ProfileForm';
 import { ProfileEditor } from './ProfileEditor';
 import { ProfilePage } from './ProfilePage';
@@ -45,6 +46,7 @@ const titles: Record<string, string> = {
   followers: 'Followers',
   blocked: 'Blocked accounts',
   'notification-settings': 'Notifications',
+  'report-bug': 'Report a bug',
 };
 type DeviceSetupState = { pending: boolean; pushSubscribed: boolean };
 const noDeviceSetup: DeviceSetupState = {
@@ -121,14 +123,14 @@ function MemberPages({
     // end with Cancel, and Events is always in the navigation.
     if (eventOnly) {
       if (needsPhoto) return null;
-      if (page === 'edit' || page === 'notification-settings')
+      if (['edit', 'notification-settings', 'report-bug'].includes(page))
         return { href: '#settings', label: 'Back to settings' };
       if (page === 'profile') return toList(backRoute);
       return null;
     }
     if (page === 'settings' || page === 'following' || page === 'followers')
       return { href: profileRoute, label: 'Back to profile' };
-    if (['blocked', 'notification-settings'].includes(page))
+    if (['blocked', 'notification-settings', 'report-bug'].includes(page))
       return { href: '#settings', label: 'Back to settings' };
     if (
       page === 'post' ||
@@ -212,6 +214,8 @@ function MemberPages({
         return <ProfileForm profile={profile} onSave={saved} />;
       case 'notification-settings':
         return <NotificationSettings />;
+      case 'report-bug':
+        return <BugReportForm />;
       case 'settings':
         return (
           <>
@@ -229,6 +233,7 @@ function MemberPages({
                 Notifications
               </a>
               <InstallApp />
+              <ReportBugRow />
               <SignOutRow signingOut={signingOut} onSignOut={onSignOut} />
               <DeleteAccountRow />
             </div>
@@ -364,6 +369,8 @@ function MemberPages({
         return <Connections kind={page as Kind} />;
       case 'notification-settings':
         return <NotificationSettings />;
+      case 'report-bug':
+        return <BugReportForm />;
       case 'settings':
         return (
           <>
@@ -379,6 +386,7 @@ function MemberPages({
               </a>
               <InstallApp />
               <BlockedAccountsRow />
+              <ReportBugRow />
               <SignOutRow signingOut={signingOut} onSignOut={onSignOut} />
               <DeleteAccountRow />
             </div>
@@ -521,6 +529,15 @@ function InviteSettingsRow({ disabled }: { disabled: boolean }) {
       </button>
       {inviting && <InviteLinkDialog onClose={() => setInviting(false)} />}
     </>
+  );
+}
+
+function ReportBugRow() {
+  return (
+    <a className="settings-row" href="#report-bug">
+      <SettingsRowIcon name="bug" />
+      Report a bug
+    </a>
   );
 }
 

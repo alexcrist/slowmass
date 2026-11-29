@@ -954,6 +954,60 @@ summary.settings-row::after {
 .settings-danger {
   color: var(--danger);
 }
+/* Report a bug, under Settings. The form fills the content column. */
+.bug-report-help {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -6px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.bug-report-details {
+  margin-top: 24px;
+  padding: 16px 8px;
+  border-block: 1px solid var(--line);
+  font-size: 15px;
+}
+.bug-report-details h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.bug-report-details ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.bug-report-details p {
+  margin: 0;
+  color: var(--muted);
+}
+.bug-report .primary-button {
+  margin-top: 24px;
+}
+.bug-report-sent h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.bug-report-sent h2:focus {
+  outline: none;
+}
+.bug-report-sent p {
+  margin: 0;
+}
+.bug-report-copy {
+  margin: 24px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bug-report > button {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 24px;
+}
 .notification-settings section {
   padding: 0 8px 24px;
 }

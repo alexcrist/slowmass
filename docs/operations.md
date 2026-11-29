@@ -223,6 +223,10 @@ Safe aggregate inspection: `SELECT state,COUNT(*) FROM event GROUP BY 1;`, `SELE
 
 Migration 0038 (automatic) adds `event_access.hosting_declined_at` and the co-host notification categories, and rebuilds `activity_source` in one migration to allow `host_invite`/`host_accepted`, copying every source row and restoring receipts, queued push and queued email. Its cost is proportional to the activity table's size, which is small at current scale. The previous Worker ignores the new kinds and column.
 
+## Bug reports
+
+Each report arrives by email at the root member's address, with the reporter as Reply-To. Migration 0042 (automatic) adds the `bug_report` table, which the previous Worker never reads. Reports whose email failed or was throttled stay in the table; list them with `SELECT id, created_at, email_status FROM bug_report WHERE email_status IS NOT 'sent' ORDER BY created_at DESC LIMIT 50`, then read a specific report by ID. Report text is member content: never paste it into AI tools (see below). See the [feature README](../src/server/features/bug-reports/README.md) for limits and retention.
+
 ## Startup investigation — October 21, 2026
 
 At approximately 19:28 UTC, the production diagnostic query returned no retained startup failures in the preceding 24 hours. The first management-API attempt returned account authorization error 7403; a read-only retry succeeded. That management-API error is not evidence of an application authentication failure. Diagnostics retain only 24 hours, are capped at 200 records, and are best effort; an empty result cannot prove no member experienced a stall.

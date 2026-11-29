@@ -119,6 +119,48 @@ export async function sendNotificationEmail(
   return response.ok ? 'sent' : 'rejected';
 }
 
+// Mail to the operator, such as bug reports. Members' own daily limits bound
+// volume; this overall cap bounds cost and never touches member budgets.
+export const OPERATOR_EMAILS_PER_DAY = 200;
+
+export async function sendOperatorEmail(
+  env: Env,
+  message: { to: string; replyTo: string; subject: string; text: string },
+): Promise<'sent' | 'rejected' | 'unknown' | 'throttled'> {
+  if (!emailConfigured(env)) return 'throttled';
+  const now = Date.now();
+  const reservation = await env.DB.prepare(
+    `INSERT INTO email_budget (budget_key, used, expires_at) VALUES (?, 1, ?)
+    ON CONFLICT (budget_key) DO UPDATE SET used = used + 1 WHERE used < ?`,
+  )
+    .bind(
+      `operator:${Math.floor(now / 86400000)}`,
+      now + 2 * 86400000,
+      OPERATOR_EMAILS_PER_DAY,
+    )
+    .run();
+  if (!reservation.meta.changes) return 'throttled';
+  try {
+    const response = await deliver(
+      env,
+      message.to,
+      message.subject,
+      message.text,
+      [],
+      message.replyTo,
+    );
+    return response.ok ? 'sent' : 'rejected';
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'email.send_failed',
+        errorType: error instanceof Error ? error.name : 'Unknown',
+      }),
+    );
+    return 'unknown';
+  }
+}
+
 // SES requires a 7-bit subject; names and titles may not be, so non-ASCII
 // subjects use RFC 2047 encoded words of at most 45 bytes each.
 export function encodeSubject(subject: string) {
@@ -146,6 +188,7 @@ async function deliver(
   subject: string,
   text: string,
   headers: { Name: string; Value: string }[] = [],
+  replyTo = env.EMAIL_REPLY_TO,
 ) {
   const ses = new AwsClient({
     accessKeyId: env.SES_ACCESS_KEY_ID!,
@@ -161,7 +204,7 @@ async function deliver(
     body: JSON.stringify({
       FromEmailAddress: env.EMAIL_FROM,
       Destination: { ToAddresses: [email] },
-      ...(env.EMAIL_REPLY_TO ? { ReplyToAddresses: [env.EMAIL_REPLY_TO] } : {}),
+      ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
       Content: {
         Simple: {
           Subject: { Data: encodeSubject(subject), Charset: 'UTF-8' },

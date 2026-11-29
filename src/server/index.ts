@@ -30,6 +30,7 @@ import {
 import { cleanupEvents } from './features/events';
 import { inviteLinks } from './features/invite-links/router';
 import { cleanupInviteLinks } from './features/invite-links';
+import { bugReports } from './features/bug-reports/router';
 import type { Env } from './env';
 import { measuredEnvironment, performanceMetrics } from './telemetry';
 
@@ -96,6 +97,7 @@ app.route('/api/events', events);
 app.route('/api/event-link', eventLinks);
 app.route('/event', eventShares);
 app.route('/api/invite-link', inviteLinks);
+app.route('/api/bug-reports', bugReports);
 app.route('/media/posts', postMedia);
 app.route('/media/avatar', avatarMedia);
 app.route('/media/events', eventMedia);
