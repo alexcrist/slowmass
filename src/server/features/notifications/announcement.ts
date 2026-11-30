@@ -35,21 +35,25 @@ type Waiting = {
   // Members with a photo who joined after this member. It accompanies the
   // other lines but never sends an email on its own.
   joined: number;
+  // Whole days since the member last opened the app, or joined if they never
+  // have a session.
+  away: number;
 };
 
 type Copy = { subject: string; greeting: string; greetingHtml: string };
 
 // Each announcement's own words; what is waiting is the same for all of them.
 const announcements: Record<string, (waiting: Waiting) => Copy> = {
-  'holiday-2026': () => ({
+  'holiday-2026': (waiting) => ({
     subject: 'slowmass juicy content',
-    greeting:
-      'Happy holidays! Haven’t seen you around in a while... Might I tempt you with this *juicy* content?',
-    greetingHtml:
-      'Happy holidays! Haven’t seen you around in a while... Might I tempt you with this <em>juicy</em> content?',
+    greeting: `Haven’t seen you around in a while (${days(waiting.away)})... Might I tempt you with this *juicy* content?`,
+    greetingHtml: `Haven’t seen you around in a while (${days(waiting.away)})... Might I tempt you with this <em>juicy</em> content?`,
   }),
 };
 
+function days(count: number) {
+  return count === 1 ? '1 day' : `${count} days`;
+}
 function people(count: number) {
   return count === 1 ? '1 person' : `${count} people`;
 }
@@ -78,11 +82,12 @@ async function readWaiting(
   user: string,
   since: number | null,
 ): Promise<Waiting> {
-  const [requests, posters, joined] = await db.batch<{
+  const [requests, posters, joined, seen] = await db.batch<{
     handle: string;
     n: number;
     posters: number;
     total: number;
+    at: number;
   }>([
     db
       .prepare(
@@ -114,6 +119,11 @@ async function readWaiting(
         WHERE m.status='active' AND m.joined_at>(SELECT joined_at FROM membership WHERE user_id=?1)`,
       )
       .bind(user),
+    db
+      .prepare(
+        `SELECT COALESCE((${lastOpen}),joined_at) AS at FROM membership WHERE user_id=?1`,
+      )
+      .bind(user),
   ]);
   const first = posters.results[0];
   return {
@@ -122,6 +132,12 @@ async function readWaiting(
     posters: posters.results.map((row) => row.handle),
     posterCount: first?.posters ?? 0,
     joined: joined.results[0]?.n ?? 0,
+    away: Math.max(
+      0,
+      Math.floor(
+        (Date.now() - (seen.results[0]?.at ?? Date.now())) / 86_400_000,
+      ),
+    ),
   };
 }
 
@@ -191,15 +207,13 @@ export async function describeAnnouncement(
   ].filter((line) => line !== null);
   // Requests are answered in Activity; otherwise the feed shows the photos.
   const link = `${origin}/${waiting.requests ? '#notifications' : '#feed'}`;
-  const settings = `${origin}/#notification-settings`;
   const text = [
     words.greeting,
     lines.map((line) => line.bold + line.rest).join('\n'),
     `Open slowmass: ${link}`,
     [
       'You’re getting this because you have a slowmass account. Replies go to slowmass, not to other members.',
-      `Stop occasional updates: ${unsubscribe}`,
-      `Notification settings: ${settings}`,
+      `Unsubscribe: ${unsubscribe}`,
     ].join('\n'),
   ].join('\n\n');
   const row = (line: { bold: string; rest: string }) =>
@@ -212,7 +226,7 @@ export async function describeAnnouncement(
 <p style="margin:0 0 24px;font-size:17px;line-height:1.5">${words.greetingHtml}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e5e5;margin:0 0 28px">${lines.map(row).join('')}</table>
 <a href="${escapeHtml(link)}" style="display:inline-block;background:#214c3b;color:#ffffff;text-decoration:none;font-size:17px;font-weight:600;padding:13px 28px;border-radius:6px">Open slowmass</a>
-<p style="margin:28px 0 0;font-size:13px;line-height:1.5;color:#737373">You’re getting this because you have a slowmass account. <a href="${escapeHtml(unsubscribe)}" style="color:#737373">Stop occasional updates</a> · <a href="${escapeHtml(settings)}" style="color:#737373">Notification settings</a></p>
+<p style="margin:28px 0 0;font-size:13px;line-height:1.5;color:#737373">You’re getting this because you have a slowmass account. <a href="${escapeHtml(unsubscribe)}" style="color:#737373">Unsubscribe</a></p>
 </td></tr></table>
 </td></tr></table>
 </body></html>`;

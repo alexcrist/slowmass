@@ -99,7 +99,15 @@ it('queues inactive members once and describes what is waiting for them', async 
   const [email] = sent;
   expect(email.to).toEqual(['alice@example.com']);
   expect(email.subject).toBe('slowmass juicy content');
-  expect(email.text).toContain('Might I tempt you with this *juicy* content?');
+  expect(email.text).toContain(
+    'Haven’t seen you around in a while (10 days)... Might I tempt you with this *juicy* content?',
+  );
+  expect(email.text).not.toContain('Happy holidays');
+  expect(email.text).not.toContain('notification-settings');
+  expect(email.text).toContain(
+    'Unsubscribe: http://localhost:8787/#unsubscribe/',
+  );
+  expect(email.html).toContain('>Unsubscribe</a>');
   expect(email.text).toContain('1 person asked to follow you.');
   expect(email.text).toContain(
     'david and carol posted 3 photos since you were last here.',
