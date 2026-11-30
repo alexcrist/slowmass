@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useApiResource } from '../../api/useApiResource';
 import { profileHref } from '../../navigation';
 import { usePageHistory } from '../../navigation/PageHistory';
@@ -32,9 +32,6 @@ export function guestPhoto(guest: Guest) {
     : null;
 }
 
-// The page shows a row of guests; View all opens every answer's full list.
-const rowSize = 5;
-
 export function EventGuests({
   id,
   headingId,
@@ -47,7 +44,7 @@ export function EventGuests({
   linkProfiles: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  // Going leads the row; an event with no one going yet shows maybe instead.
+  // Read Going first, or start directly with Maybe when nobody is going.
   const shown = answers.find(
     (answer) => answer.value !== 'declined' && counts[answer.value] > 0,
   );
@@ -70,7 +67,8 @@ export function EventGuests({
         <GuestRow
           id={id}
           answer={shown}
-          total={counts[shown.value]}
+          total={counts.going + counts.maybe}
+          mixed={counts.going > 0 && counts.maybe > 0}
           onMore={() => setOpen(true)}
         />
       )}
@@ -87,17 +85,32 @@ function GuestRow({
   id,
   answer,
   total,
+  mixed,
   onMore,
 }: {
   id: string;
   answer: (typeof answers)[number];
   total: number;
+  mixed: boolean;
   onMore: () => void;
 }) {
   const { data, error, loading, reload } = useApiResource<{
     items: Guest[];
     next: string | null;
   }>(`/api/events/${id}/guests?status=${answer.value}`);
+  const row = useRef<HTMLUListElement>(null);
+  const [rowSize, setRowSize] = useState(5);
+  const ready = Boolean(data && !error);
+  useEffect(() => {
+    const element = row.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      // Choose the nearest number of 52px bubbles separated by 10px gaps.
+      setRowSize(Math.max(1, Math.round((entry.contentRect.width + 10) / 62)));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ready]);
   if (loading && !data) return <p role="status">Loading guests…</p>;
   if (error)
     return (
@@ -107,29 +120,25 @@ function GuestRow({
       </div>
     );
   if (!data) return null;
-  // A full row ends with a count of everyone else instead of a fifth guest.
-  const guests =
-    total > rowSize ? data.items.slice(0, rowSize - 1) : data.items;
-  const more = total - guests.length;
+  // Reserve the last bubble for guests beyond the preview.
+  const limit = total > rowSize ? rowSize - 1 : rowSize;
+  const guests = data.items.slice(0, limit);
+  const maybeSlots = mixed && !data.next ? limit - guests.length : 0;
+  const more = total > rowSize ? total - limit : 0;
   return (
-    <ul className="event-guest-row">
+    <ul ref={row} className="event-guest-row">
       {guests.map((guest) => (
-        <li key={guest.handle}>
-          <PersonPhoto
-            name={guest.displayName}
-            profileHandle={guest.hasAvatar ? guest.handle : undefined}
-            src={guestPhoto(guest)}
-            size={52}
-          />
-          <span className="visually-hidden">{guest.displayName}</span>
-        </li>
+        <GuestBubble key={guest.handle} guest={guest} />
       ))}
+      {maybeSlots > 0 && (
+        <MaybeBubbles id={id} limit={maybeSlots} going={guests} />
+      )}
       {more > 0 && (
         <li>
           <button
             type="button"
             className="event-guest-more"
-            aria-label={`View all ${total} ${answer.label.toLowerCase()}`}
+            aria-label={`View all ${total} ${mixed ? 'going or maybe' : answer.label.toLowerCase()}`}
             onClick={onMore}
           >
             +{more}
@@ -138,6 +147,45 @@ function GuestRow({
       )}
     </ul>
   );
+}
+
+function GuestBubble({ guest }: { guest: Guest }) {
+  return (
+    <li>
+      <PersonPhoto
+        name={guest.displayName}
+        profileHandle={guest.hasAvatar ? guest.handle : undefined}
+        src={guestPhoto(guest)}
+      />
+      <span className="visually-hidden">{guest.displayName}</span>
+    </li>
+  );
+}
+
+function MaybeBubbles({
+  id,
+  limit,
+  going,
+}: {
+  id: string;
+  limit: number;
+  going: Guest[];
+}) {
+  const { data, error, reload } = useApiResource<{ items: Guest[] }>(
+    `/api/events/${id}/guests?status=maybe`,
+  );
+  if (error)
+    return (
+      <li>
+        <button aria-label="Retry loading maybe guests" onClick={reload}>
+          Retry
+        </button>
+      </li>
+    );
+  return data?.items
+    .filter((guest) => !going.some((other) => other.handle === guest.handle))
+    .slice(0, limit)
+    .map((guest) => <GuestBubble key={guest.handle} guest={guest} />);
 }
 
 function GuestList({

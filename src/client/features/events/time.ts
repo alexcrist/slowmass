@@ -76,7 +76,12 @@ function sameDay(a: number, b: number, timeZone: string) {
   const y = zonedParts(b, timeZone);
   return x.year === y.year && x.month === y.month && x.day === y.day;
 }
-// Two lines for the event page: the date, then the time range with its zone.
+function isViewerZone(timeZone: string) {
+  return (
+    new Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions()
+      .timeZone === currentTimeZone()
+  );
+}
 export function eventWhen({ startsAt, endsAt, timeZone }: When) {
   const date = new Intl.DateTimeFormat(undefined, {
     timeZone,
@@ -89,26 +94,26 @@ export function eventWhen({ startsAt, endsAt, timeZone }: When) {
         ? undefined
         : 'numeric',
   }).format(startsAt);
-  const time = new Intl.DateTimeFormat(undefined, {
+  const options: Intl.DateTimeFormatOptions = {
     timeZone,
     hour: 'numeric',
     minute: '2-digit',
-    timeZoneName: 'short',
-  });
-  if (endsAt === null) return { date, time: time.format(startsAt) };
-  if (sameDay(startsAt, endsAt, timeZone))
-    return { date, time: time.formatRange(startsAt, endsAt) };
+    timeZoneName: isViewerZone(timeZone) ? undefined : 'short',
+  };
+  const time = new Intl.DateTimeFormat(undefined, options);
+  const endFormat =
+    endsAt !== null && !sameDay(startsAt, endsAt, timeZone)
+      ? new Intl.DateTimeFormat(undefined, {
+          ...options,
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        })
+      : time;
   return {
     date,
-    time: new Intl.DateTimeFormat(undefined, {
-      timeZone,
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    }).formatRange(startsAt, endsAt),
+    start: time.format(startsAt),
+    end: endsAt === null ? null : endFormat.format(endsAt),
   };
 }
 // A time input's wall-clock value, such as 19:00, in the viewer's format.
@@ -123,6 +128,7 @@ export function clockTime(value: string) {
 }
 // The time zone's short name at an instant, such as PST or PDT.
 export function zoneName(ms: number, timeZone: string) {
+  if (isViewerZone(timeZone)) return '';
   return (
     new Intl.DateTimeFormat(undefined, { timeZone, timeZoneName: 'short' })
       .formatToParts(ms)
@@ -138,7 +144,7 @@ export function eventStart({ startsAt, timeZone }: When) {
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    timeZoneName: 'short',
+    timeZoneName: isViewerZone(timeZone) ? undefined : 'short',
   }).format(startsAt);
 }
 

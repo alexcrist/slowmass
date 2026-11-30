@@ -139,6 +139,12 @@ export function EventPage({
     initialEvent ? { event: initialEvent } : undefined,
   );
   const [busy, setBusy] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
+  useEffect(() => {
+    if (!celebrating) return;
+    const timer = setTimeout(() => setCelebrating(false), 1600);
+    return () => clearTimeout(timer);
+  }, [celebrating]);
   const running = useRef(false);
   const deletion = useRef<AbortController | null>(null);
   useEffect(() => () => deletion.current?.abort(), []);
@@ -198,6 +204,7 @@ export function EventPage({
         `/api/events/${id}/response`,
         jsonRequest('POST', { status: value }),
       );
+      setCelebrating(value === 'going');
       refresh((page) => ({
         event: {
           ...page.event,
@@ -237,14 +244,14 @@ export function EventPage({
   return (
     <article className="event">
       <EventTheme appearance={event.appearance} />
-      <EventSummary
-        event={event}
-        hosts={event.hosts}
-        onAddToCalendar={
-          event.cancelled ? undefined : () => setDialog('calendar')
-        }
-      />
       <div className="event-details">
+        <EventSummary
+          event={event}
+          hosts={event.hosts}
+          onAddToCalendar={
+            event.cancelled ? undefined : () => setDialog('calendar')
+          }
+        />
         {event.viewer.hostInvited && (
           <div className="event-notice event-host-invite">
             <p>
@@ -269,14 +276,10 @@ export function EventPage({
             </button>
           </div>
         )}
-        {open ? (
-          // Until the member answers, the choices stay in reach at the
-          // bottom of the screen while they read the details.
+        {open && (
           <section
             className="event-section event-rsvp"
-            data-pending={
-              (!hostControls && event.viewer.response === null) || undefined
-            }
+            data-guest={!hostControls || undefined}
             aria-labelledby={`rsvp-${id}`}
           >
             <h2 id={`rsvp-${id}`}>
@@ -285,11 +288,10 @@ export function EventPage({
             <EventAnswers
               value={event.viewer.response}
               busy={busy}
+              celebrating={celebrating}
               onAnswer={answer}
             />
           </section>
-        ) : (
-          <p className="event-section">Answers are closed.</p>
         )}
         {failure && !dialog && <p role="alert">{failure}</p>}
         {updateBlastsSent > 0 && <p role="status">Update blast sent.</p>}
@@ -336,7 +338,7 @@ export function EventPage({
         )}
       </div>
       {hostControls && (
-        // Where guests see the unanswered RSVP bar, hosts keep their controls.
+        // Where guests see the RSVP bar, hosts keep their controls.
         <div className="event-host-bar" role="group" aria-label="Host controls">
           {managing && (
             <button

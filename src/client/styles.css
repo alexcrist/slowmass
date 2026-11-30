@@ -2012,6 +2012,31 @@ a.profile-tab {
 .event-section > .event-guests-heading:first-child {
   margin-top: 0;
 }
+.event-information[data-cancelled] .event-when-text > *,
+.event-information[data-cancelled] .event-location > span:nth-child(2),
+.event-list li[data-cancelled] .event-list-meta > span {
+  text-decoration: line-through;
+}
+.event-cancelled-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--danger);
+  font-weight: 700;
+}
+.event-cancelled-status svg {
+  width: 1em;
+  height: 1em;
+}
+.event-list .event-cancelled-status {
+  margin-inline-end: 8px;
+}
+.event-information > .event-cancelled-status {
+  justify-self: start;
+  gap: 8px;
+  font-size: 20px;
+  line-height: 1.2;
+}
 .event-notice {
   margin-top: 16px;
   padding: 10px 12px;
@@ -2050,8 +2075,8 @@ a.profile-tab {
 .event-information > p {
   margin: 0;
 }
-/* Add to calendar is a round icon button at the end of the date row. */
-.event-calendar-button {
+/* Matching actions at the ends of the date and location rows. */
+.event-detail-action {
   display: grid;
   place-items: center;
   flex: none;
@@ -2064,10 +2089,10 @@ a.profile-tab {
   background: transparent;
   color: var(--detail);
 }
-.event-calendar-button:hover {
+.event-detail-action:hover {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
-.event-detail-row .event-calendar-button svg {
+.event-detail-row .event-detail-action svg {
   width: 20px;
   height: 20px;
 }
@@ -2145,10 +2170,9 @@ a.profile-tab {
 .event-when-text > span:not(.event-time-parts) {
   color: var(--muted);
 }
-.event-location {
+.event-location > span:nth-child(2) {
   white-space: pre-wrap;
-  color: inherit;
-  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 .event-hosts {
   display: flex;
@@ -2247,15 +2271,28 @@ a.profile-tab {
   box-shadow: 0 0 0 2px var(--paper);
   font-size: 11px;
 }
-/* Until a guest answers, the RSVP section stays in reach while they read, as
-   a floating bar: pinned above the phone's bottom navigation, with room left
-   below the page so it never covers the last content, and sticky at the
-   desktop column's bottom (sticky alone can't lift it past the cover above
-   its section). Hosts get their controls bar in that spot instead. */
+/* The summary and RSVP share a containing block so bottom-sticky can
+   reach back over the cover, then release at the RSVP's normal position. */
+.event-details > .event-rsvp[data-guest] {
+  display: contents;
+}
+.event-rsvp[data-guest] > h2 {
+  padding-top: 28px;
+  border-top: 1px solid var(--card-line, var(--line));
+}
+.event-rsvp[data-guest] > .event-answers {
+  position: sticky;
+  bottom: 16px;
+  z-index: 2;
+  margin-bottom: 28px;
+  pointer-events: none;
+}
+.event-rsvp[data-guest] .event-answer-slot:not([aria-hidden]) > button {
+  pointer-events: auto;
+}
 .event-rsvp > h2 {
   margin: 0 0 12px;
 }
-.event-details > .event-rsvp[data-pending],
 .event-host-bar {
   z-index: 2;
   padding: 16px;
@@ -2299,50 +2336,30 @@ a.profile-tab {
   height: 22px;
 }
 @media (max-width: 899px) {
-  .event-details > .event-rsvp[data-pending],
   .event-host-bar {
     position: fixed;
     left: max(16px, (100% - 608px) / 2);
     right: max(16px, (100% - 608px) / 2);
     bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
-  .event:has(.event-rsvp[data-pending], .event-host-bar) {
+  .event:has(.event-host-bar) {
     padding-bottom: 104px;
   }
-  /* Pinned, the card is a compact bar: the heading stays for assistive
-     technology, and each emoji sits beside its label. */
-  .event-details > .event-rsvp[data-pending] {
-    padding: 8px;
+  .photo-screen .event-details > .event-heading {
+    padding-inline: 0;
   }
-  .event-rsvp[data-pending] > h2 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .event-rsvp[data-pending] .event-answers {
-    gap: 6px;
-  }
-  .event-rsvp[data-pending] .event-answer {
-    flex-direction: row;
-    gap: 6px;
-    min-height: 52px;
-    border-radius: 12px;
-  }
-  .event-rsvp[data-pending] .event-answer-emoji {
-    font-size: 22px;
+  .event-rsvp[data-guest] > .event-answers {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (min-width: 900px) {
-  .event-rsvp[data-pending],
   .event-host-bar {
     position: sticky;
     bottom: 16px;
   }
 }
 .event-answers {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
@@ -2385,44 +2402,126 @@ a.profile-tab {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  min-height: 84px;
-  padding: 8px;
-  border: 1px solid var(--card-line, var(--control-line));
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  padding: 4px;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
-  transition:
-    transform 160ms ease,
-    background-color 160ms ease;
 }
 .event-answer:focus-visible {
-  outline-offset: -4px;
-}
-.event-answer:enabled:hover {
-  background: var(--hover);
-}
-.event-answer:enabled:active {
-  transform: scale(0.97);
-}
-.event-answer[aria-pressed='true'] {
-  border: 2px solid var(--ink);
-  background: var(--surface);
+  outline-offset: -3px;
 }
 .event-answer-emoji {
-  font-size: 30px;
+  display: grid;
+  place-items: center;
+  width: min(60px, 100%);
+  aspect-ratio: 1;
+  border: 1px solid var(--control-line);
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 29px;
   line-height: 1;
 }
+.event-answer:enabled:hover .event-answer-emoji {
+  border-color: var(--brand);
+}
 .event-answer[aria-pressed='true'] .event-answer-emoji {
+  border: 4px double var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
   animation: event-answer-pop 360ms ease-out;
+}
+/* The saved response is itself the circular control. Its surrounding row
+   lets pointer events reach the page while the circle is pinned. */
+.event-answers[data-expanded='false'] .event-answer[aria-pressed='true'] {
+  display: flex;
+  width: min(120px, 100%);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  padding: 0;
+  gap: 4px;
+  border: 5px double var(--brand);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+}
+.event-answers[data-expanded='false']
+  .event-answer[aria-pressed='true']
+  .event-answer-emoji {
+  width: auto;
+  aspect-ratio: auto;
+  border: 0;
+  background: transparent;
+  font-size: 46px;
+}
+.event-confetti {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  z-index: 1;
+  pointer-events: none;
+}
+.event-confetti i {
+  position: absolute;
+  --confetti-travel: max(-44vw, -290px);
+}
+.event-confetti i::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 19px;
+  background: var(--brand);
+  animation: event-confetti-burst 1400ms ease-out both;
+}
+.event-confetti i:nth-child(even)::before {
+  background: var(--detail);
+  border-radius: 50%;
+  height: 10px;
+  animation-delay: 90ms;
+}
+.event-confetti i:nth-child(3n) {
+  --confetti-travel: max(-32vw, -215px);
+}
+.event-confetti i:nth-child(3n)::before {
+  animation-delay: 160ms;
+}
+.event-confetti i:nth-child(7n + 1)::before {
+  background: #ff726b;
+}
+.event-confetti i:nth-child(7n + 2)::before {
+  background: #ffc247;
+}
+.event-confetti i:nth-child(7n + 3)::before {
+  background: #42cda0;
+}
+.event-confetti i:nth-child(7n + 4)::before {
+  background: #58baff;
+}
+.event-confetti i:nth-child(7n + 5)::before {
+  background: #b381ff;
+}
+@keyframes event-confetti-burst {
+  from {
+    opacity: 0;
+    transform: translateY(-45px);
+  }
+  12%,
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--confetti-travel)) rotate(300deg);
+  }
 }
 @keyframes event-answer-pop {
   50% {
-    transform: scale(1.3) rotate(12deg);
+    transform: scale(1.06) rotate(6deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .event-confetti {
+    display: none;
+  }
   .event-answers,
   .event-answer,
   .event-answer-slot,
@@ -2453,7 +2552,6 @@ a.profile-tab {
 .event-guests-heading > button {
   flex: none;
 }
-/* Five 52px cells with 10px gaps fit the narrowest card (311px). */
 .event-guest-row {
   display: flex;
   gap: 10px;
@@ -2462,12 +2560,20 @@ a.profile-tab {
   list-style: none;
 }
 .event-guest-row > li {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 64px;
   display: grid;
-  width: 52px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  aspect-ratio: 1;
+}
+.event-guest-row
+  :is(.event-person-photo, .event-person-initial, .event-guest-more) {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
 }
 .event-guest-more {
-  width: 52px;
-  height: 52px;
   border: 0;
   border-radius: 50%;
   background: var(--hover);
@@ -2924,12 +3030,19 @@ a.profile-tab {
 .event-picker input:disabled {
   cursor: default;
 }
+.event-end-time.on-next-line {
+  flex-basis: 100%;
+}
+.event-end-time,
 .event-time-parts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+.event-end-time {
+  gap: inherit;
 }
 /* Keep the 44px target without raising the row or widening the gap. */
 .event-clear-time {

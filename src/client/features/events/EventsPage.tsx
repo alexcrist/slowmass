@@ -3,6 +3,7 @@ import { usePageHistory } from '../../navigation/PageHistory';
 import { ScrollPagesEnd } from '../../navigation/ScrollPagesEnd';
 import { useScrollPages } from '../../navigation/useScrollPages';
 import {
+  CancelledStatus,
   EventDateIcon,
   EventLocationIcon,
   EventStatusIcon,
@@ -87,7 +88,7 @@ function EventList({
       )}
       <ul className="notification-list event-list">
         {items?.map((event) => (
-          <li key={event.id}>
+          <li key={event.id} data-cancelled={event.cancelled || undefined}>
             <a className="notification-post" href={eventHref(event.id)}>
               <img
                 className="notification-thumbnail"
@@ -100,6 +101,7 @@ function EventList({
               />
               <div className="notification-content">
                 <p>
+                  {event.cancelled && <CancelledStatus />}
                   <strong>{event.title}</strong>
                 </p>
                 <p className="event-list-meta">
@@ -112,16 +114,16 @@ function EventList({
                     <span>{event.location}</span>
                   </p>
                 )}
-                <p className="event-list-meta">
-                  <EventStatusIcon />
-                  <span>
-                    {event.cancelled
-                      ? 'Cancelled'
-                      : event.hostInvited
+                {!event.cancelled && (
+                  <p className="event-list-meta">
+                    <EventStatusIcon />
+                    <span>
+                      {event.hostInvited
                         ? 'Asked to co-host'
                         : yourAnswer(event.isHost, event.response)}
-                  </span>
-                </p>
+                    </span>
+                  </p>
+                )}
               </div>
             </a>
           </li>

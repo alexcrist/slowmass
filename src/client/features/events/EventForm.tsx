@@ -487,7 +487,13 @@ export function EventForm({
                       )}
                     </PickerField>
                     {startTime && (
-                      <>
+                      <span
+                        className={
+                          endTime
+                            ? 'event-end-time on-next-line'
+                            : 'event-end-time'
+                        }
+                      >
                         <span aria-hidden="true">–</span>
                         <PickerField
                           id="event-end"
@@ -534,7 +540,7 @@ export function EventForm({
                             </svg>
                           </button>
                         )}
-                      </>
+                      </span>
                     )}
                   </span>
                 </span>

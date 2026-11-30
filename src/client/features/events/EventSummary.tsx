@@ -2,7 +2,11 @@ import { useId, useState, type ReactNode } from 'react';
 import { profileHref } from '../../navigation';
 import { FocusedPhoto } from '../../ui/FocusedPhoto';
 import { EventDescription } from './description';
-import { EventDateIcon, EventLocationIcon } from './EventIcons';
+import {
+  CancelledStatus,
+  EventDateIcon,
+  EventLocationIcon,
+} from './EventIcons';
 import { mapsLink } from './maps';
 import { dateBadge, eventWhen } from './time';
 import {
@@ -22,7 +26,7 @@ export function PersonPhoto({
 }: {
   name: string;
   src: string | null;
-  size: number;
+  size?: number;
   profileHandle?: string;
 }) {
   const photo = src ? (
@@ -214,30 +218,32 @@ export function EventSummary({
   onAddToCalendar?: () => void;
 }) {
   const when = eventWhen(event);
-  const maps = event.location ? mapsLink(event.location, navigator) : null;
   return (
     <div className="event-details event-heading">
-      {event.cancelled ? (
-        <p className="event-notice">This event was cancelled.</p>
-      ) : (
-        event.over && <p className="event-notice">This event is over.</p>
+      {event.over && !event.cancelled && (
+        <p className="event-notice">This event is over.</p>
       )}
       <EventCover event={event} />
       <div className="event-title-row">
         <h2 className="event-title">{event.title}</h2>
       </div>
       {hosts.length > 0 && <EventHostRow hosts={hosts} linked />}
-      <div className="event-information">
+      <div
+        className="event-information"
+        data-cancelled={event.cancelled || undefined}
+      >
+        {event.cancelled && <CancelledStatus />}
         <div className="event-detail-row event-when">
           <DateBadge at={event.startsAt} timeZone={event.timeZone} />
           <span className="event-when-text">
             <strong>{when.date}</strong>
-            <span>{when.time}</span>
+            <span>{when.start}</span>
+            {when.end && <span>– {when.end}</span>}
           </span>
           {onAddToCalendar && (
             <button
               type="button"
-              className="event-calendar-button"
+              className="event-detail-action"
               aria-label="Add to calendar"
               aria-haspopup="dialog"
               onClick={onAddToCalendar}
@@ -256,23 +262,33 @@ export function EventSummary({
             </button>
           )}
         </div>
-        {maps && (
-          <a
-            className="event-detail-row event-location"
-            href={maps.href}
-            {...(maps.newTab && {
-              target: '_blank',
-              rel: 'noopener noreferrer',
-            })}
-          >
+        {event.location && (
+          <div className="event-detail-row event-location">
             <span className="event-detail-icon">
               <EventLocationIcon />
             </span>
-            <span>
-              {event.location}
-              <span className="visually-hidden">, open in maps</span>
-            </span>
-          </a>
+            <span>{event.location}</span>
+            <a
+              className="event-detail-action"
+              href={mapsLink(event.location)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open in Google Maps"
+              title="Open in Google Maps"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M14 4h6v6m0-6L10 14m0-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4" />
+              </svg>
+            </a>
+          </div>
         )}
       </div>
       {event.description && (
@@ -288,7 +304,9 @@ export function EventAnswers({
   value,
   busy,
   onAnswer,
+  celebrating = false,
 }: {
+  celebrating?: boolean;
   value: Answer | null;
   busy: boolean;
   onAnswer: (answer: Answer) => void;
@@ -307,6 +325,13 @@ export function EventAnswers({
       data-answer={value ?? undefined}
       data-expanded={expanded}
     >
+      {celebrating && value === 'going' && (
+        <span className="event-confetti" aria-hidden="true">
+          {Array.from({ length: 48 }, (_, index) => (
+            <i key={index} style={{ transform: `rotate(${index * 7.5}deg)` }} />
+          ))}
+        </span>
+      )}
       <span id={`${id}-hint`} className="visually-hidden">
         {expanded
           ? 'Activate to hide the other answer options.'

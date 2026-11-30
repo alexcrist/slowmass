@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   clockTime,
+  currentTimeZone,
   eventStart,
   eventWhen,
   fromZoned,
@@ -52,19 +53,20 @@ it('formats event times in the event time zone with its name', () => {
   });
   expect(when.date).toContain('January 4');
   expect(when.date).toContain('2030');
-  expect(when.time).toMatch(/7:00/);
-  expect(when.time).toMatch(/10:00/);
-  expect(when.time).toMatch(/EST/);
+  expect(when.start).toMatch(/7:00/);
+  expect(when.end).toMatch(/10:00/);
+  expect(when.start?.includes('EST')).toBe(currentTimeZone() !== zone);
   const overnight = eventWhen({
     startsAt: start,
     endsAt: start + 30 * 3600000,
     timeZone: zone,
   });
-  expect(overnight.time).toMatch(/Jan 4/);
-  expect(overnight.time).toMatch(/Jan 6/);
+  expect(overnight.date).toMatch(/January 4/);
+  expect(overnight.end).toMatch(/Jan 6/);
   expect(eventWhen({ startsAt: start, endsAt: null, timeZone: zone })).toEqual({
     date: when.date,
-    time: expect.stringMatching(/^7:00\sPM EST$/),
+    start: when.start,
+    end: null,
   });
   expect(eventStart({ startsAt: start, endsAt: null, timeZone: zone })).toMatch(
     /Jan 4.*7:00/,
@@ -76,6 +78,25 @@ it('formats time-input values and zone names for the event editor', () => {
   expect(clockTime('00:30')).toMatch(/12:30/);
   expect(clockTime('7:05')).toBe('');
   const zone = 'America/Los_Angeles';
-  expect(zoneName(Date.UTC(2030, 0, 5, 3, 0), zone)).toBe('PST');
-  expect(zoneName(Date.UTC(2030, 6, 5, 3, 0), zone)).toBe('PDT');
+  expect(zoneName(Date.UTC(2030, 0, 5, 3, 0), zone)).toBe(
+    currentTimeZone() === zone ? '' : 'PST',
+  );
+  expect(zoneName(Date.UTC(2030, 6, 5, 3, 0), zone)).toBe(
+    currentTimeZone() === zone ? '' : 'PDT',
+  );
+});
+
+it('omits the viewer’s own time zone on both lines', () => {
+  const timeZone = currentTimeZone();
+  const startsAt = Date.UTC(2030, 0, 4, 12);
+  const endsAt = startsAt + 3600000;
+  const clock = new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  expect(eventWhen({ startsAt, endsAt, timeZone })).toMatchObject({
+    start: clock.format(startsAt),
+    end: clock.format(endsAt),
+  });
 });

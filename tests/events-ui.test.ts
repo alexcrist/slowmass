@@ -23,7 +23,10 @@ import {
 } from '../src/client/features/events/time';
 import { AvatarForm } from '../src/client/features/avatars/AvatarForm';
 import { EventPreview } from '../src/client/features/events/EventPreview';
-import { EventHostRow } from '../src/client/features/events/EventSummary';
+import {
+  EventHostRow,
+  EventSummary,
+} from '../src/client/features/events/EventSummary';
 import {
   originalAppearance,
   fontPairings,
@@ -893,7 +896,11 @@ it('opens an event from its URL, then shows guests only after answering', async 
   expect(JSON.parse(String(answer.options?.body))).toEqual({
     status: 'going',
   });
+  const confetti = () =>
+    renderer.root.findAllByProps({ className: 'event-confetti' });
+  expect(confetti()).toHaveLength(0);
   await reply(answer, { status: 'going' });
+  expect(confetti()).toHaveLength(1);
   await reply(pending(`/api/events/${id}`), {
     event: view({
       viewer: { isHost: false, isCreator: false, response: 'going' },
@@ -1731,7 +1738,7 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   const rsvp = renderer.root.findByProps({
     className: 'event-section event-rsvp',
   });
-  expect(rsvp.props['data-pending']).toBeUndefined();
+  expect(rsvp.props['data-guest']).toBeUndefined();
   await act(async () => renderer.unmount());
 
   await mount(createElement(EventPage, { id, linkProfiles: true }));
@@ -1743,10 +1750,25 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   ).toHaveLength(0);
   expect(
     renderer.root.findByProps({ className: 'event-section event-rsvp' }).props[
-      'data-pending'
+      'data-guest'
     ],
   ).toBe(true);
 });
+
+it.each(['going', 'maybe', 'declined'] as const)(
+  'keeps the guest RSVP sticky after answering %s',
+  async (response) => {
+    await mount(createElement(EventPage, { id, linkProfiles: true }));
+    await reply(pending(`/api/events/${id}`), {
+      event: view({ viewer: { ...view().viewer, response } }),
+    });
+    const rsvp = renderer.root.findByProps({
+      className: 'event-section event-rsvp',
+    });
+    expect(rsvp.props['data-guest']).toBe(true);
+    expect(rsvp.parent?.findByType(EventSummary)).toBeDefined();
+  },
+);
 
 it('puts the message composer above the event activity', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
@@ -2283,6 +2305,31 @@ it('links available avatars in host, guest, activity, and host-dialog sections',
   ).toHaveLength(2);
 });
 
+it('fills remaining guest preview slots with Maybe guests after Going guests', async () => {
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  await reply(pending(`/api/events/${id}`), {
+    event: view({ counts: { going: 2, maybe: 4, declined: 1 } }),
+  });
+  const guest = (handle: string) => ({
+    handle,
+    displayName: handle,
+    hasAvatar: true,
+  });
+  await reply(pending(`/api/events/${id}/guests?status=going`), {
+    items: ['a', 'b'].map(guest),
+    next: null,
+  });
+  await reply(pending(`/api/events/${id}/guests?status=maybe`), {
+    items: ['c', 'd', 'e', 'f'].map(guest),
+    next: null,
+  });
+  const row = renderer.root.findByProps({ className: 'event-guest-row' });
+  expect(row.findAllByType('a').map((link) => link.props.href)).toEqual(
+    ['a', 'b', 'c', 'd'].map((handle) => `#profile/${handle}`),
+  );
+  expect(button('View all 6 going or maybe').children).toEqual(['+', '2']);
+});
+
 it('summarizes guests in a row and lists every answer under View all', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), {
@@ -2476,11 +2523,17 @@ it.each([false, true])(
       className: 'event-detail-row event-when',
     });
     expect(when.children.at(-1)).toBe(button('Add to calendar'));
-    expect(children.at(-1)?.type).toBe('a');
-    expect(children.at(-1)?.props.className).toBe(
-      'event-detail-row event-location',
-    );
-    expect(children.at(-1)?.props.href).toBe(
+    const location = children.at(-1)!;
+    expect(location.type).toBe('div');
+    expect(
+      location
+        .findAllByType('span')
+        .some((span) => span.children[0] === '1 Main St'),
+    ).toBe(true);
+    const maps = location.findByType('a');
+    expect(location.children.at(-1)).toBe(maps);
+    expect(maps.props['aria-label']).toBe('Open in Google Maps');
+    expect(maps.props.href).toBe(
       'https://www.google.com/maps/search/?api=1&query=1%20Main%20St',
     );
     // The crowned hosts sit just above the date and location rows.
