@@ -98,7 +98,7 @@ it('queues inactive members once and describes what is waiting for them', async 
   expect(sent).toHaveLength(1);
   const [email] = sent;
   expect(email.to).toEqual(['alice@example.com']);
-  expect(email.subject).toBe('Happy holidays: 1 person asked to follow you');
+  expect(email.subject).toBe('slowmass juicy content');
   expect(email.text).toContain('Might I tempt you with this *juicy* content?');
   expect(email.text).toContain('1 person asked to follow you.');
   expect(email.text).toContain(
@@ -168,9 +168,6 @@ it('leaves out requests and photos the member could not see', async () => {
   await queue();
   await cron();
   expect(sent).toHaveLength(1);
-  expect(sent[0].subject).toBe(
-    'Happy holidays: 2 new photos from people you follow',
-  );
   expect(sent[0].text).not.toContain('asked to follow you');
   expect(sent[0].text).toContain(
     'carol posted 2 photos since you were last here.',

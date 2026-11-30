@@ -27,12 +27,8 @@ type Copy = { subject: string; greeting: string; greetingHtml: string };
 
 // Each announcement's own words; what is waiting is the same for all of them.
 const announcements: Record<string, (waiting: Waiting) => Copy> = {
-  'holiday-2026': (waiting) => ({
-    subject: `Happy holidays: ${
-      waiting.requests
-        ? `${people(waiting.requests)} asked to follow you`
-        : `${photos(waiting.photos, 'new ')} from people you follow`
-    }`,
+  'holiday-2026': () => ({
+    subject: 'slowmass juicy content',
     greeting:
       'Happy holidays! Haven’t seen you around in a while... Might I tempt you with this *juicy* content?',
     greetingHtml:
@@ -43,8 +39,8 @@ const announcements: Record<string, (waiting: Waiting) => Copy> = {
 function people(count: number) {
   return count === 1 ? '1 person' : `${count} people`;
 }
-function photos(count: number, adjective = '') {
-  return `${count} ${adjective}${count === 1 ? 'photo' : 'photos'}`;
+function photos(count: number) {
+  return `${count} ${count === 1 ? 'photo' : 'photos'}`;
 }
 
 // "sam", "sam and priya", "sam, priya and 1 other", "sam, priya and 3 others".
