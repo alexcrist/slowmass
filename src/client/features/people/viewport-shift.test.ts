@@ -49,8 +49,9 @@ function fakeWindow(phone: boolean) {
   });
   vi.stubGlobal('document', document);
   const closeKeyboard = () => document.dispatchEvent(new Event('focusout'));
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
-    frames.push(callback),
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn((callback: FrameRequestCallback) => frames.push(callback)),
   );
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
   const properties = new Map<string, string>();
@@ -84,6 +85,17 @@ it('re-anchors the phone bar when the keyboard leaves a stuck offset, then clear
   settle();
   stop();
   expect(properties.has('--viewport-shift')).toBe(false);
+});
+
+it('schedules no layout work on ordinary viewport scrolls', () => {
+  const { viewport, element, settle } = fakeWindow(true);
+  const stop = followVisualViewport(element);
+  for (let i = 0; i < 60; i++) {
+    viewport.dispatchEvent(new Event('scroll'));
+    settle();
+  }
+  expect(requestAnimationFrame).not.toHaveBeenCalled();
+  stop();
 });
 
 it('never shifts the desktop sidebar', () => {

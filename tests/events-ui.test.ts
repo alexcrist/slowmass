@@ -787,6 +787,15 @@ it('lets event-only members browse, scroll, search, and open profiles from Find'
   expect(handles()).toEqual(['#profile/alice', '#profile/bob']);
   expect(
     list()
+      .findAllByType('img')
+      .map((image) => [image.props.loading, image.props.decoding]),
+  ).toEqual([
+    ['lazy', 'async'],
+    ['lazy', 'async'],
+  ]);
+
+  expect(
+    list()
       .findAll((node) => String(node.props.className).startsWith('follow-'))
       .map((node) => node.children.at(-1)),
   ).toEqual(['Following', 'Requested']);

@@ -41,6 +41,7 @@ export function followVisualViewport(element: HTMLElement) {
   function apply() {
     frame = 0;
     if (!viewport || !media.matches) {
+      afterKeyboard = false;
       element.style.removeProperty('--viewport-shift');
       return;
     }
@@ -58,16 +59,15 @@ export function followVisualViewport(element: HTMLElement) {
     else element.style.removeProperty('--viewport-shift');
   }
   function schedule() {
-    if (!frame) frame = requestAnimationFrame(apply);
+    if (afterKeyboard && !frame) frame = requestAnimationFrame(apply);
   }
   function blurred(event: Event) {
     const target = event.target as Element | null;
-    if (target?.matches?.(textField)) {
+    if (media.matches && target?.matches?.(textField)) {
       afterKeyboard = true;
       schedule();
     }
   }
-  apply();
   viewport.addEventListener('resize', schedule);
   viewport.addEventListener('scroll', schedule);
   window.addEventListener('scroll', schedule, { passive: true });

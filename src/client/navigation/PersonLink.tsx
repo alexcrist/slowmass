@@ -13,6 +13,8 @@ export function PersonLink({
         src={`/media/avatar/${encodeURIComponent(handle)}`}
         width={36}
         height={36}
+        loading="lazy"
+        decoding="async"
         alt=""
       />
       <strong>{handle}</strong>
