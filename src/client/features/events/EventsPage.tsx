@@ -100,7 +100,7 @@ function EventList({
                 decoding="async"
               />
               <div className="notification-content">
-                <p>
+                <p className="event-list-title">
                   {event.cancelled && <CancelledStatus />}
                   <strong>{event.title}</strong>
                 </p>

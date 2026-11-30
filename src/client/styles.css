@@ -2028,8 +2028,17 @@ a.profile-tab {
   width: 1em;
   height: 1em;
 }
-.event-list .event-cancelled-status {
-  margin-inline-end: 8px;
+.event-list-title {
+  display: flex;
+  align-items: baseline;
+  column-gap: 8px;
+  flex-wrap: wrap;
+}
+.event-list-title .event-cancelled-status {
+  align-items: baseline;
+}
+.event-list-title .event-cancelled-status svg {
+  align-self: center;
 }
 .event-information > .event-cancelled-status {
   justify-self: start;
