@@ -818,6 +818,23 @@ it('previews a linked event, shows details after sign-in, and guests after answe
   // A new link version cuts off people who only opened the old one, not those
   // who answered.
   await respond('carol', id, 'going', token);
+  expect(
+    await (await runtime.request('bob', `/api/events/${id}`)).json(),
+  ).toMatchObject({
+    event: {
+      counts: null,
+      guestPreview: {
+        total: 1,
+        portraits: [expect.objectContaining({ initial: 'C' })],
+      },
+    },
+  });
+  await runtime.db.prepare("INSERT INTO block VALUES('carol','bob',1)").run();
+  expect(
+    await (await runtime.request('bob', `/api/events/${id}`)).json(),
+  ).toMatchObject({
+    event: { guestPreview: { total: 0, portraits: [] } },
+  });
   const fresh = await newLinkVersion(id);
   expect(await check(token)).toBeNull();
   expect((await runtime.request('bob', `/api/events/${id}`)).status).toBe(404);

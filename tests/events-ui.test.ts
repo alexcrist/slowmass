@@ -880,7 +880,7 @@ it('opens an event from its URL, then shows guests only after answering', async 
   expect(requests.some((request) => request.path === `/api/events/${id}`)).toBe(
     false,
   );
-  expect(visibleText()).toContain('RSVP to see who’s going');
+  expect(visibleText()).toContain('RSVP to see guest updates and messages');
   expect(
     renderer.root.findAllByProps({ 'aria-label': 'Invite people' }),
   ).toHaveLength(0);
@@ -901,6 +901,7 @@ it('opens an event from its URL, then shows guests only after answering', async 
   expect(confetti()).toHaveLength(0);
   await reply(answer, { status: 'going' });
   expect(confetti()).toHaveLength(1);
+  expect(confetti()[0].props.popover).toBe('manual');
   await reply(pending(`/api/events/${id}`), {
     event: view({
       viewer: { isHost: false, isCreator: false, response: 'going' },
@@ -1668,11 +1669,14 @@ it('confirms before declining a co-host invitation', async () => {
     isCreator: false,
     hostInvited: true,
     hostInvitedBy: 'Alice Avery',
-    response: null,
+    response: 'maybe',
   };
   await reply(pending(`/api/events/${id}`), {
     event: view({ counts: null, viewer: invited }),
   });
+  const rsvp = () =>
+    renderer.root.findByProps({ className: 'event-section event-rsvp' });
+  expect(rsvp().props['data-pinned']).toBeUndefined();
   await click('Decline');
   expect(renderer.root.findByType('dialog')).toBeDefined();
   expect(visibleText()).toMatch(/Alice Avery\s+would need to invite you/);
@@ -1694,6 +1698,7 @@ it('confirms before declining a co-host invitation', async () => {
   });
   expect(renderer.root.findAllByType('dialog')).toHaveLength(0);
   expect(visibleText()).not.toContain('invited you to co-host');
+  expect(rsvp().props['data-pinned']).toBe(true);
 });
 
 it('asks invited members to accept hosting', async () => {
@@ -1738,7 +1743,7 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   const rsvp = renderer.root.findByProps({
     className: 'event-section event-rsvp',
   });
-  expect(rsvp.props['data-guest']).toBeUndefined();
+  expect(rsvp.props['data-pinned']).toBeUndefined();
   await act(async () => renderer.unmount());
 
   await mount(createElement(EventPage, { id, linkProfiles: true }));
@@ -1750,9 +1755,9 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   ).toHaveLength(0);
   expect(
     renderer.root.findByProps({ className: 'event-section event-rsvp' }).props[
-      'data-guest'
+      'data-pinned'
     ],
-  ).toBe(true);
+  ).toBeUndefined();
 });
 
 it.each(['going', 'maybe', 'declined'] as const)(
@@ -1765,7 +1770,7 @@ it.each(['going', 'maybe', 'declined'] as const)(
     const rsvp = renderer.root.findByProps({
       className: 'event-section event-rsvp',
     });
-    expect(rsvp.props['data-guest']).toBe(true);
+    expect(rsvp.props['data-pinned']).toBe(true);
     expect(rsvp.parent?.findByType(EventSummary)).toBeDefined();
   },
 );
@@ -2223,7 +2228,7 @@ it('lets members leave setup for their event without changing access', async () 
     window.dispatchEvent(new Event('hashchange'));
   });
   await reply(pending(`/api/events/${id}`), { event: view({ counts: null }) });
-  expect(visibleText()).toContain('RSVP to see who’s going');
+  expect(visibleText()).toContain('RSVP to see guest updates and messages');
   expect(renderer.root.findAllByProps({ className: 'nav-lock' })).toHaveLength(
     0,
   );
@@ -2303,6 +2308,34 @@ it('links available avatars in host, guest, activity, and host-dialog sections',
   expect(
     renderer.root.findAllByProps({ className: 'event-person-initial' }),
   ).toHaveLength(2);
+});
+
+it('shows only inert portraits and an overflow count before RSVP', async () => {
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  await reply(pending(`/api/events/${id}`), {
+    event: view({
+      counts: null,
+      guestPreview: {
+        total: 7,
+        portraits: Array.from({ length: 7 }, (_, i) => ({
+          initial: 'A',
+          avatarHandle: `guest${i}`,
+        })),
+      },
+    }),
+  });
+  const row = renderer.root.findByProps({ 'aria-label': 'Guest preview' });
+  expect(row.findAllByType('img')).toHaveLength(4);
+  expect(row.findAllByType('a')).toHaveLength(0);
+  expect(row.findAllByType('button')).toHaveLength(0);
+  expect(
+    row.findByProps({ className: 'event-guest-more' }).children.join(''),
+  ).toBe('+3');
+  expect(visibleText()).toMatch(/7\s+guests/);
+  expect(visibleText()).toContain('RSVP to see guest updates and messages');
+  expect(
+    requests.some((request) => /\/guests|\/activity/.test(request.path)),
+  ).toBe(false);
 });
 
 it('fills remaining guest preview slots with Maybe guests after Going guests', async () => {

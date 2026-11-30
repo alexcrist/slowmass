@@ -5,7 +5,7 @@ import { useApiResource } from '../../api/useApiResource';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { OverflowMenu } from '../../ui/OverflowMenu';
 import { EventAnswers, EventSummary } from './EventSummary';
-import { EventGuests } from './EventGuests';
+import { EventGuests, GuestPreview } from './EventGuests';
 import { EventLinkDialog } from './EventLinkDialog';
 import { EventUpdateBlastDialog } from './EventUpdateBlastDialog';
 import { EventCalendarDialog } from './EventCalendarDialog';
@@ -279,7 +279,12 @@ export function EventPage({
         {open && (
           <section
             className="event-section event-rsvp"
-            data-guest={!hostControls || undefined}
+            data-pinned={
+              (!hostControls &&
+                !event.viewer.hostInvited &&
+                Boolean(event.viewer.response)) ||
+              undefined
+            }
             aria-labelledby={`rsvp-${id}`}
           >
             <h2 id={`rsvp-${id}`}>
@@ -322,19 +327,30 @@ export function EventPage({
             </section>
           </>
         ) : (
-          <section
-            className="event-section event-guests-locked"
-            aria-labelledby={`guests-${id}`}
-          >
-            <h2 id={`guests-${id}`}>
-              <LockIcon /> Guests
-            </h2>
-            <p>
-              {open
-                ? 'RSVP to see who’s going.'
-                : 'The guest list is hidden. RSVPs are closed.'}
-            </p>
-          </section>
+          <>
+            <section
+              className="event-section event-guests"
+              aria-labelledby={`guests-${id}`}
+            >
+              <h2 id={`guests-${id}`}>Guests</h2>
+              {event.guestPreview && (
+                <GuestPreview preview={event.guestPreview} />
+              )}
+            </section>
+            <section
+              className="event-section event-activity-preview"
+              aria-labelledby={`activity-${id}`}
+            >
+              <h2 id={`activity-${id}`}>
+                <LockIcon /> Activity
+              </h2>
+              <p>
+                {open
+                  ? 'RSVP to see guest updates and messages.'
+                  : 'Guest updates and messages are private. RSVPs are closed.'}
+              </p>
+            </section>
+          </>
         )}
       </div>
       {hostControls && (

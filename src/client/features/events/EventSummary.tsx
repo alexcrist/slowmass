@@ -300,6 +300,16 @@ export function EventSummary({
   );
 }
 
+// Launch from the RSVP row, even when its sticky stacking context sits
+// beneath navigation. Manual popovers paint in the browser's top layer.
+function showConfetti(node: HTMLSpanElement | null) {
+  if (!node?.showPopover || !node.parentElement) return;
+  const row = node.parentElement.getBoundingClientRect();
+  node.style.left = `${row.left + row.width / 2}px`;
+  node.style.top = `${row.top + row.height / 2}px`;
+  node.showPopover();
+}
+
 export function EventAnswers({
   value,
   busy,
@@ -326,7 +336,12 @@ export function EventAnswers({
       data-expanded={expanded}
     >
       {celebrating && value === 'going' && (
-        <span className="event-confetti" aria-hidden="true">
+        <span
+          ref={showConfetti}
+          popover="manual"
+          className="event-confetti"
+          aria-hidden="true"
+        >
           {Array.from({ length: 48 }, (_, index) => (
             <i key={index} style={{ transform: `rotate(${index * 7.5}deg)` }} />
           ))}

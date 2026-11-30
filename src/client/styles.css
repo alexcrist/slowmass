@@ -1268,10 +1268,11 @@ img.composer-avatar {
   align-items: flex-end;
   min-width: 0;
   border-radius: 3px;
-  background: var(--hover);
+  background: color-mix(in srgb, var(--hover) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 .composer-field:has(textarea:focus-visible) {
-  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--muted);
 }
 .composer-input {
@@ -1889,12 +1890,12 @@ img.composer-avatar {
 .event-preview-photo > div {
   padding: 16px;
 }
-.event-guests-locked h2 {
+.event-activity-preview h2 {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.event-guests-locked svg {
+.event-activity-preview svg {
   width: 20px;
   height: 20px;
 }
@@ -2282,21 +2283,24 @@ a.profile-tab {
 }
 /* The summary and RSVP share a containing block so bottom-sticky can
    reach back over the cover, then release at the RSVP's normal position. */
-.event-details > .event-rsvp[data-guest] {
+.event-details > .event-rsvp[data-pinned] {
   display: contents;
 }
-.event-rsvp[data-guest] > h2 {
+.event-rsvp[data-pinned] > h2 {
   padding-top: 28px;
   border-top: 1px solid var(--card-line, var(--line));
 }
-.event-rsvp[data-guest] > .event-answers {
+.event-host-invite,
+.event-rsvp[data-pinned] > .event-answers {
   position: sticky;
   bottom: 16px;
   z-index: 2;
+}
+.event-rsvp[data-pinned] > .event-answers {
   margin-bottom: 28px;
   pointer-events: none;
 }
-.event-rsvp[data-guest] .event-answer-slot:not([aria-hidden]) > button {
+.event-rsvp[data-pinned] .event-answer-slot:not([aria-hidden]) > button {
   pointer-events: auto;
 }
 .event-rsvp > h2 {
@@ -2357,7 +2361,8 @@ a.profile-tab {
   .photo-screen .event-details > .event-heading {
     padding-inline: 0;
   }
-  .event-rsvp[data-guest] > .event-answers {
+  .event-host-invite,
+  .event-rsvp[data-pinned] > .event-answers {
     bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
 }
@@ -2422,15 +2427,21 @@ a.profile-tab {
 .event-answer:focus-visible {
   outline-offset: -3px;
 }
+.event-host-invite,
+.event-answer-emoji,
+.event-answers[data-expanded='false'] .event-answer[aria-pressed='true'] {
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
 .event-answer-emoji {
   display: grid;
   place-items: center;
-  width: min(60px, 100%);
+  width: min(120px, 100%);
   aspect-ratio: 1;
   border: 1px solid var(--control-line);
   border-radius: 50%;
-  background: var(--surface);
-  font-size: 29px;
+  background: color-mix(in srgb, var(--surface) 64%, transparent);
+  font-size: clamp(32px, 10cqi, 48px);
   line-height: 1;
 }
 .event-answer:enabled:hover .event-answer-emoji {
@@ -2438,21 +2449,29 @@ a.profile-tab {
 }
 .event-answer[aria-pressed='true'] .event-answer-emoji {
   border: 4px double var(--brand);
-  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+  background: color-mix(
+    in srgb,
+    var(--brand) 14%,
+    color-mix(in srgb, var(--surface) 62%, transparent)
+  );
   animation: event-answer-pop 360ms ease-out;
 }
 /* The saved response is itself the circular control. Its surrounding row
    lets pointer events reach the page while the circle is pinned. */
 .event-answers[data-expanded='false'] .event-answer[aria-pressed='true'] {
   display: flex;
-  width: min(120px, 100%);
+  width: min(140px, 100%);
   aspect-ratio: 1;
   margin-inline: auto;
   padding: 0;
   gap: 4px;
   border: 5px double var(--brand);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+  background: color-mix(
+    in srgb,
+    var(--brand) 14%,
+    color-mix(in srgb, var(--surface) 62%, transparent)
+  );
 }
 .event-answers[data-expanded='false']
   .event-answer[aria-pressed='true']
@@ -2461,12 +2480,28 @@ a.profile-tab {
   aspect-ratio: auto;
   border: 0;
   background: transparent;
-  font-size: 46px;
+  font-size: 52px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .event-confetti {
   position: absolute;
   inset: 50% auto auto 50%;
   z-index: 1;
+  pointer-events: none;
+}
+.event-confetti:popover-open {
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 0;
+  height: 0;
+  background: transparent;
+  overflow: visible;
+}
+.event-confetti::backdrop {
+  background: transparent;
   pointer-events: none;
 }
 .event-confetti i {
@@ -2558,8 +2593,12 @@ a.profile-tab {
   margin: 2px 0 0;
   color: var(--muted);
 }
-.event-guests-heading > button {
+.event-guests-heading > .text-button {
   flex: none;
+  min-width: 44px;
+  color: var(--detail);
+  font-size: 14px;
+  font-weight: 600;
 }
 .event-guest-row {
   display: flex;
@@ -2583,6 +2622,8 @@ a.profile-tab {
   min-width: 0;
 }
 .event-guest-more {
+  display: grid;
+  place-items: center;
   border: 0;
   border-radius: 50%;
   background: var(--hover);
@@ -2590,7 +2631,7 @@ a.profile-tab {
   font-weight: 600;
   font-size: 15px;
 }
-.event-guest-more:hover {
+button.event-guest-more:hover {
   color: var(--ink);
 }
 .event-guest-list {
@@ -2688,7 +2729,6 @@ a.profile-tab {
   box-shadow: inset 0 0 0 1px var(--control-line);
 }
 [data-event-appearance] .composer-field:has(textarea:focus-visible) {
-  background: var(--surface);
   box-shadow: inset 0 0 0 2px var(--brand);
 }
 [data-event-appearance] .composer-input {
@@ -2819,6 +2859,7 @@ a.profile-tab {
 }
 .event-host-invite {
   margin: 0 0 16px;
+  background: color-mix(in srgb, var(--card, var(--surface)) 72%, transparent);
   font-weight: 400;
 }
 .event-host-invite > p {

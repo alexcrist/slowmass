@@ -506,6 +506,29 @@ export async function declineHosting(
   ]);
 }
 
+// Return only portrait data and the combined headcount, never a pageable list.
+async function previewGuests(db: D1Database, viewer: string, id: string) {
+  const { results } = await db
+    .prepare(
+      `WITH viewer AS (SELECT ? AS id)
+     SELECT COUNT(*) OVER () AS total, substr(trim(rp.display_name),1,1) AS initial,
+       CASE WHEN EXISTS(SELECT 1 FROM avatar WHERE user_id=r.user_id) THEN rp.handle END AS avatarHandle
+     FROM event e CROSS JOIN viewer JOIN event_response r ON r.event_id=e.id ${visibleResponder}
+     WHERE e.id=? AND ${viewing} AND r.status IN ('going','maybe')
+       AND NOT ${blocked('viewer.id', 'r.user_id')}
+     ORDER BY r.status,r.updated_at DESC,r.user_id DESC LIMIT 12`,
+    )
+    .bind(viewer, id)
+    .all<{ total: number; initial: string; avatarHandle: string | null }>();
+  return {
+    total: results[0]?.total ?? 0,
+    portraits: results.map(({ initial, avatarHandle }) => ({
+      initial,
+      avatarHandle,
+    })),
+  };
+}
+
 export async function findEvent(env: Env, viewer: string, id: string) {
   const row = await readEvent(env.DB, viewer, id);
   if (!row) return null;
@@ -526,6 +549,8 @@ export async function findEvent(env: Env, viewer: string, id: string) {
     hosts: await hosts(env.DB, id, viewer),
     // Older loaded clients expect a string array; never put member objects in it.
     pendingHosts: [],
+    guestPreview:
+      !isHost && !response ? await previewGuests(env.DB, viewer, id) : null,
     pendingHostMembers: isHost ? await pendingHosts(env.DB, id, viewer) : [],
     // Only hosts and people who answered see how others answered.
     counts:

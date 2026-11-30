@@ -6,7 +6,7 @@ import { ScrollPagesEnd } from '../../navigation/ScrollPagesEnd';
 import { useScrollPages } from '../../navigation/useScrollPages';
 import { Dialog } from '../../ui/Dialog';
 import { PersonPhoto } from './EventSummary';
-import { answerEmoji, answers, type Answer } from './types';
+import { answerEmoji, answers, type Answer, type EventView } from './types';
 
 type Guest = { handle: string; displayName: string; hasAvatar: boolean };
 
@@ -59,7 +59,11 @@ export function EventGuests({
           <h2 id={headingId}>Guests</h2>
           <p>{summary || 'No answers yet.'}</p>
         </div>
-        <button type="button" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => setOpen(true)}
+        >
           View all
         </button>
       </div>
@@ -76,6 +80,63 @@ export function EventGuests({
         <Dialog title="Guests" onClose={() => setOpen(false)}>
           <GuestList id={id} counts={counts} linkProfiles={linkProfiles} />
         </Dialog>
+      )}
+    </>
+  );
+}
+
+function useGuestRowSize(ready: boolean) {
+  const row = useRef<HTMLUListElement>(null);
+  const [rowSize, setRowSize] = useState(5);
+  useEffect(() => {
+    const element = row.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      // Choose the nearest number of 52px bubbles separated by 10px gaps.
+      setRowSize(Math.max(1, Math.round((entry.contentRect.width + 10) / 62)));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ready]);
+  return { row, rowSize };
+}
+
+export function GuestPreview({
+  preview,
+}: {
+  preview: NonNullable<EventView['guestPreview']>;
+}) {
+  const { row, rowSize } = useGuestRowSize(preview.total > 0);
+  const visible = preview.portraits.slice(
+    0,
+    preview.total > rowSize ? rowSize - 1 : rowSize,
+  );
+  const more = preview.total - visible.length;
+  return (
+    <>
+      <p>
+        {preview.total} {preview.total === 1 ? 'guest' : 'guests'}
+      </p>
+      {preview.total > 0 && (
+        <ul className="event-guest-row" ref={row} aria-label="Guest preview">
+          {visible.map(({ initial, avatarHandle }, index) => (
+            <li key={index}>
+              <PersonPhoto
+                name={initial}
+                src={
+                  avatarHandle
+                    ? `/media/avatar/${encodeURIComponent(avatarHandle)}`
+                    : null
+                }
+              />
+            </li>
+          ))}
+          {more > 0 && (
+            <li>
+              <span className="event-guest-more">+{more}</span>
+            </li>
+          )}
+        </ul>
       )}
     </>
   );
@@ -98,19 +159,7 @@ function GuestRow({
     items: Guest[];
     next: string | null;
   }>(`/api/events/${id}/guests?status=${answer.value}`);
-  const row = useRef<HTMLUListElement>(null);
-  const [rowSize, setRowSize] = useState(5);
-  const ready = Boolean(data && !error);
-  useEffect(() => {
-    const element = row.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => {
-      // Choose the nearest number of 52px bubbles separated by 10px gaps.
-      setRowSize(Math.max(1, Math.round((entry.contentRect.width + 10) / 62)));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ready]);
+  const { row, rowSize } = useGuestRowSize(Boolean(data && !error));
   if (loading && !data) return <p role="status">Loading guests…</p>;
   if (error)
     return (

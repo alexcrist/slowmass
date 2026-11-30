@@ -46,6 +46,10 @@ export type EventView = EventDetails & {
   hosts: Host[];
   // Pending member invitations are visible only to hosts.
   pendingHostMembers: HostMember[];
+  guestPreview: {
+    total: number;
+    portraits: { initial: string; avatarHandle: string | null }[];
+  } | null;
   // Only hosts and people who answered see how others answered.
   counts: Record<Answer, number> | null;
   // The event's one URL; null when the credential cannot be recovered.
