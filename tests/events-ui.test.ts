@@ -929,6 +929,15 @@ it('opens an event from its URL, then shows guests only after answering', async 
   expect(
     requests.filter((request) => request.path.endsWith('/response')),
   ).toHaveLength(mutations);
+  const previousBurst = confetti()[0];
+  await click('Going');
+  expect(button('Going').props['aria-expanded']).toBe(false);
+  expect(confetti()).toHaveLength(1);
+  expect(confetti()[0]).not.toBe(previousBurst);
+  expect(
+    requests.filter((request) => request.path.endsWith('/response')),
+  ).toHaveLength(mutations);
+  await click('Going');
   await click('Maybe');
   const changed = pending(`/api/events/${id}/response`);
   expect(JSON.parse(String(changed.options?.body))).toEqual({

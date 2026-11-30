@@ -139,12 +139,15 @@ export function EventPage({
     initialEvent ? { event: initialEvent } : undefined,
   );
   const [busy, setBusy] = useState(false);
-  const [celebrating, setCelebrating] = useState(false);
+  const [burst, setBurst] = useState(0);
+  function celebrateGoing() {
+    setBurst((current) => current + 1);
+  }
   useEffect(() => {
-    if (!celebrating) return;
-    const timer = setTimeout(() => setCelebrating(false), 1600);
+    if (!burst) return;
+    const timer = setTimeout(() => setBurst(0), 1600);
     return () => clearTimeout(timer);
-  }, [celebrating]);
+  }, [burst]);
   const running = useRef(false);
   const deletion = useRef<AbortController | null>(null);
   useEffect(() => () => deletion.current?.abort(), []);
@@ -204,7 +207,8 @@ export function EventPage({
         `/api/events/${id}/response`,
         jsonRequest('POST', { status: value }),
       );
-      setCelebrating(value === 'going');
+      if (value === 'going') celebrateGoing();
+      else setBurst(0);
       refresh((page) => ({
         event: {
           ...page.event,
@@ -293,7 +297,8 @@ export function EventPage({
             <EventAnswers
               value={event.viewer.response}
               busy={busy}
-              celebrating={celebrating}
+              burst={burst}
+              onConfirmGoing={celebrateGoing}
               onAnswer={answer}
             />
           </section>

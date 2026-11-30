@@ -314,9 +314,11 @@ export function EventAnswers({
   value,
   busy,
   onAnswer,
-  celebrating = false,
+  burst,
+  onConfirmGoing,
 }: {
-  celebrating?: boolean;
+  burst: number;
+  onConfirmGoing: () => void;
   value: Answer | null;
   busy: boolean;
   onAnswer: (answer: Answer) => void;
@@ -335,8 +337,9 @@ export function EventAnswers({
       data-answer={value ?? undefined}
       data-expanded={expanded}
     >
-      {celebrating && value === 'going' && (
+      {burst > 0 && value === 'going' && (
         <span
+          key={burst}
           ref={showConfetti}
           popover="manual"
           className="event-confetti"
@@ -380,8 +383,10 @@ export function EventAnswers({
               tabIndex={hidden ? -1 : undefined}
               onClick={() => {
                 if (busy || hidden) return;
-                if (selected) setOptions({ value, expanded: !expanded });
-                else onAnswer(answer.value);
+                if (selected) {
+                  if (expanded && value === 'going') onConfirmGoing();
+                  setOptions({ value, expanded: !expanded });
+                } else onAnswer(answer.value);
               }}
             >
               <span className="event-answer-emoji" aria-hidden="true">

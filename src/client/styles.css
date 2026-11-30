@@ -2648,9 +2648,11 @@ button.event-guest-more:hover {
 .event-guest-list a {
   text-decoration: none;
 }
+.event-activity > .composer {
+  margin-block: 24px;
+}
 .event-log {
   padding: 0;
-  margin-top: 16px;
   list-style: none;
 }
 .event-blast-label {

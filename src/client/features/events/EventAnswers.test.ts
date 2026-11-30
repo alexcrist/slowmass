@@ -18,7 +18,13 @@ async function show(
 ) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   await act(async () => {
-    const element = createElement(EventAnswers, { value, busy, onAnswer });
+    const element = createElement(EventAnswers, {
+      value,
+      busy,
+      onAnswer,
+      burst: 0,
+      onConfirmGoing: vi.fn(),
+    });
     if (renderer) renderer.update(element);
     else renderer = create(element);
   });
