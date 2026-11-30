@@ -79,9 +79,16 @@ export const NOTIFICATION_EMAILS_PER_DAY = 5000;
 // Sends one notification email with one-click unsubscribe headers (RFC 8058).
 // An SES error response is a definite rejection; a timeout or network error
 // may still have delivered, so the caller must not resend after 'unknown'.
+// An optional HTML part accompanies the text part, which is always sent.
 export async function sendNotificationEmail(
   env: Env,
-  message: { to: string; subject: string; text: string; unsubscribe: string },
+  message: {
+    to: string;
+    subject: string;
+    text: string;
+    html?: string;
+    unsubscribe: string;
+  },
 ): Promise<'sent' | 'rejected' | 'unknown' | 'throttled'> {
   if (!emailConfigured(env)) return 'throttled';
   if (new URL(message.unsubscribe).origin !== env.APP_ORIGIN)
@@ -103,10 +110,18 @@ export async function sendNotificationEmail(
   if (!everyone.meta.changes || !member.meta.changes) return 'throttled';
   let response: Response;
   try {
-    response = await deliver(env, message.to, message.subject, message.text, [
-      { Name: 'List-Unsubscribe', Value: `<${message.unsubscribe}>` },
-      { Name: 'List-Unsubscribe-Post', Value: 'List-Unsubscribe=One-Click' },
-    ]);
+    response = await deliver(
+      env,
+      message.to,
+      message.subject,
+      message.text,
+      [
+        { Name: 'List-Unsubscribe', Value: `<${message.unsubscribe}>` },
+        { Name: 'List-Unsubscribe-Post', Value: 'List-Unsubscribe=One-Click' },
+      ],
+      env.EMAIL_REPLY_TO,
+      message.html,
+    );
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -189,6 +204,7 @@ async function deliver(
   text: string,
   headers: { Name: string; Value: string }[] = [],
   replyTo = env.EMAIL_REPLY_TO,
+  html?: string,
 ) {
   const ses = new AwsClient({
     accessKeyId: env.SES_ACCESS_KEY_ID!,
@@ -208,7 +224,10 @@ async function deliver(
       Content: {
         Simple: {
           Subject: { Data: encodeSubject(subject), Charset: 'UTF-8' },
-          Body: { Text: { Data: text, Charset: 'UTF-8' } },
+          Body: {
+            Text: { Data: text, Charset: 'UTF-8' },
+            ...(html ? { Html: { Data: html, Charset: 'UTF-8' } } : {}),
+          },
           ...(headers.length ? { Headers: headers } : {}),
         },
       },

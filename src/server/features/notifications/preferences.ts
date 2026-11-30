@@ -2,6 +2,7 @@ import { constantTimeEqual, makeSignature } from 'better-auth/crypto';
 import {
   isNotificationCategory,
   notificationCategories,
+  offersPush,
   type NotificationCategory,
 } from '../../../shared/notification-categories';
 
@@ -38,7 +39,8 @@ export function parsePreference(value: unknown): NotificationPreference | null {
   const { category, push, email } = value as Record<string, unknown>;
   return isNotificationCategory(category) &&
     typeof push === 'boolean' &&
-    typeof email === 'boolean'
+    typeof email === 'boolean' &&
+    (!push || offersPush(category))
     ? { category, push, email }
     : null;
 }
@@ -95,25 +97,27 @@ async function verifyToken(secret: string, token: string) {
     : null;
 }
 
-// Turns email off for the token's category, keeping its push choice. Returns
-// the category, or null for an invalid token or inactive member.
-export async function unsubscribe(
+// Turns email off (or, to undo that, back on) for the token's category,
+// keeping its push choice. Returns the category, or null for an invalid token
+// or inactive member.
+export async function setEmailByToken(
   db: D1Database,
   secret: string,
   token: string,
+  email: boolean,
 ) {
   const verified = await verifyToken(secret, token);
   if (!verified) return null;
   const result = await db
     .prepare(
       `INSERT INTO notification_preference(user_id,category,push,email)
-      SELECT m.user_id,c.id,COALESCE(p.push,c.push),0 FROM membership m
-      JOIN notification_category c ON c.id=?
+      SELECT m.user_id,c.id,COALESCE(p.push,c.push),?1 FROM membership m
+      JOIN notification_category c ON c.id=?2
       LEFT JOIN notification_preference p ON p.user_id=m.user_id AND p.category=c.id
-      WHERE m.user_id=? AND m.status='active'
-      ON CONFLICT(user_id,category) DO UPDATE SET email=0`,
+      WHERE m.user_id=?3 AND m.status='active'
+      ON CONFLICT(user_id,category) DO UPDATE SET email=?1`,
     )
-    .bind(verified.category, verified.user)
+    .bind(Number(email), verified.category, verified.user)
     .run();
   return result.meta.changes > 0 ? verified.category : null;
 }

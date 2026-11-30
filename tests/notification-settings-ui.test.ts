@@ -155,26 +155,62 @@ it('offers retry when settings fail to load', async () => {
   expect(pending).toHaveLength(2);
 });
 
-it('unsubscribes only after confirmation and names the category', async () => {
+it('shows email-only categories without a push choice', async () => {
+  await mount(createElement(NotificationSettings));
+  await reply(0, {
+    preferences: [
+      ...defaults,
+      { category: 'announcement', push: false, email: true },
+    ],
+  });
+  expect(groupHeaders().at(-1)).toEqual(['From slowmass', 'Push', 'Email']);
+  expect(checkbox('Email: Occasional updates').props.checked).toBe(true);
+  expect(
+    renderer.root.findAll(
+      (node) =>
+        node.type === 'input' &&
+        node.props['aria-label'] === 'Push: Occasional updates',
+    ),
+  ).toHaveLength(0);
+  expect(text()).toContain('Push isn’t available');
+  await toggle('Email: Occasional updates');
+  expect(JSON.parse(String(pending[1].options?.body))).toEqual({
+    category: 'announcement',
+    push: false,
+    email: false,
+  });
+});
+
+it('unsubscribes as soon as it opens, names the category, and can undo', async () => {
   const token = `alice.comment.${'a'.repeat(43)}`;
   await mount(createElement(Unsubscribe, { token }));
-  // Opening the link (as mail scanners do) changes nothing.
-  expect(pending).toHaveLength(0);
-  expect(text()).toContain('comments on your photos');
-  const button = () =>
-    renderer.root
-      .findAllByType('button')
-      .find((button) => button.props.className === 'primary-button')!;
-  await act(async () => button().props.onClick());
-  await act(async () => button().props.onClick());
   expect(pending).toHaveLength(1);
   expect(pending[0].path).toBe('/api/unsubscribe');
-  expect(JSON.parse(String(pending[0].options?.body))).toEqual({ token });
+  expect(JSON.parse(String(pending[0].options?.body))).toEqual({
+    token,
+    subscribe: false,
+  });
+  expect(text()).toContain('Unsubscribing…');
+  const button = (label: string) =>
+    renderer.root
+      .findAllByType('button')
+      .find((button) => button.children.join('') === label)!;
   await reply(0, null, new Error('This unsubscribe link isn’t valid.'));
   expect(text()).toContain('This unsubscribe link isn’t valid.');
-  await act(async () => button().props.onClick());
+  await act(async () => button('Try again').props.onClick());
+  expect(JSON.parse(String(pending[1].options?.body)).subscribe).toBe(false);
   await reply(1, { category: 'comment' });
   expect(text()).toContain('Unsubscribed');
   expect(text()).toContain('You won’t get emails about');
   expect(text()).toContain('comments on your photos');
+  // Undo turns the category's email back on; a second tap waits.
+  await act(async () => button('Undo').props.onClick());
+  expect(pending).toHaveLength(3);
+  expect(JSON.parse(String(pending[2].options?.body))).toEqual({
+    token,
+    subscribe: true,
+  });
+  await reply(2, { category: 'comment' });
+  expect(text()).toContain('Resubscribed');
+  expect(text()).toContain('You’ll keep getting emails about');
 });

@@ -223,6 +223,14 @@ Safe aggregate inspection: `SELECT state,COUNT(*) FROM event GROUP BY 1;`, `SELE
 
 Migration 0038 (automatic) adds `event_access.hosting_declined_at` and the co-host notification categories, and rebuilds `activity_source` in one migration to allow `host_invite`/`host_accepted`, copying every source row and restoring receipts, queued push and queued email. Its cost is proportional to the activity table's size, which is small at current scale. The previous Worker ignores the new kinds and column.
 
+## Announcements
+
+An announcement is a one-time email to members who haven't used the app for a while (see the [notifications README](../src/server/features/notifications/README.md#announcements)). Its words live in code under an ID such as `holiday-2026`, so a new one needs a deploy first. Migration 0044 (automatic) adds the `announcement` category and the `announcement_sent` record; the previous Worker ignores both.
+
+`npm run announce -- <id> --remote` counts eligible members: active, verified, with a profile photo and Occasional updates on, not yet sent this announcement, and with no activity of any kind (opening the app, posting, liking, commenting, following, answering or writing in an event) for `--inactive-days` (default 7). Add `--queue` to queue them, with `--limit N` for a small first batch. Both print counts only. The minute cron sends 20 a minute within the notification email caps and skips anyone with nothing waiting (no pending requests and no new photos), leaving them eligible for a later queue. Queued rows older than a day are dropped.
+
+Send a batch of about 10 first and check SES bounces and complaints before queueing the rest: complaints above roughly 0.1% can pause SES, which stops sign-in email too. Safe inspection: `SELECT COUNT(*) FROM email_delivery WHERE event_key LIKE 'announcement:%';`, `SELECT announcement,COUNT(*) FROM announcement_sent GROUP BY 1;`, and `SELECT COUNT(*) FROM notification_preference WHERE category='announcement' AND email=0;` for unsubscribes.
+
 ## Bug reports
 
 Each report arrives by email at the root member's address, with the reporter as Reply-To. Migration 0042 (automatic) adds the `bug_report` table, which the previous Worker never reads. Reports whose email failed or was throttled stay in the table; list them with `SELECT id, created_at, email_status FROM bug_report WHERE email_status IS NOT 'sent' ORDER BY created_at DESC LIMIT 50`, then read a specific report by ID. Report text is member content: never paste it into AI tools (see below). See the [feature README](../src/server/features/bug-reports/README.md) for limits and retention.

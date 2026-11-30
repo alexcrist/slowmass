@@ -1,37 +1,60 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, jsonRequest } from '../../api';
 import {
   isNotificationCategory,
   notificationCategoryLabel,
 } from '../../../shared/notification-categories';
 
-// Opened from an email's unsubscribe link, signed in or not. Loading the page
-// changes nothing, since mail scanners open links; the button confirms.
+type State = 'busy' | 'unsubscribed' | 'resubscribed' | 'failed';
+
+// Opened from an email's unsubscribe link, signed in or not. The page
+// unsubscribes as soon as it opens in a browser, offering Undo. Mail scanners
+// that only fetch the link never run this script, so they change nothing; a
+// scanner that does run it is undone by the same button.
 export function Unsubscribe({ token }: { token: string }) {
   const category = token.split('.')[1];
   const label = isNotificationCategory(category)
     ? notificationCategoryLabel(category).toLowerCase()
     : 'this kind of activity';
-  const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready');
+  const [state, setState] = useState<State>('busy');
+  const [subscribe, setSubscribe] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
-  async function confirm() {
+  async function save(next: boolean) {
     if (running.current) return;
     running.current = true;
+    setSubscribe(next);
     setState('busy');
     setError('');
     try {
-      await api('/api/unsubscribe', jsonRequest('POST', { token }));
-      setState('done');
+      await api(
+        '/api/unsubscribe',
+        jsonRequest('POST', { token, subscribe: next }),
+      );
+      setState(next ? 'resubscribed' : 'unsubscribed');
     } catch (error) {
-      setState('ready');
+      setState('failed');
       setError(
-        error instanceof Error ? error.message : 'Could not unsubscribe.',
+        error instanceof Error ? error.message : 'Something went wrong.',
       );
     } finally {
       running.current = false;
     }
   }
+  const started = useRef(false);
+  useEffect(() => {
+    // Development's double effect must not post twice.
+    if (started.current) return;
+    started.current = true;
+    void save(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const heading = {
+    busy: subscribe ? 'Resubscribing…' : 'Unsubscribing…',
+    unsubscribed: 'Unsubscribed',
+    resubscribed: 'Resubscribed',
+    failed: subscribe ? 'Couldn’t resubscribe' : 'Couldn’t unsubscribe',
+  }[state];
   return (
     <main className="welcome guest-shell">
       <header className="masthead">
@@ -40,29 +63,36 @@ export function Unsubscribe({ token }: { token: string }) {
         </a>
       </header>
       <section className="account-section" aria-labelledby="unsubscribe">
-        <h1 id="unsubscribe">
-          {state === 'done' ? 'Unsubscribed' : 'Stop these emails?'}
-        </h1>
-        {state === 'done' ? (
-          <p role="status">
-            You won’t get emails about {label}. Other emails, push alerts, and
-            Activity are unchanged.
-          </p>
-        ) : (
+        <h1 id="unsubscribe">{heading}</h1>
+        {state === 'unsubscribed' && (
           <>
-            <p>
-              You’ll stop getting emails about {label}. Other emails, push
-              alerts, and Activity stay the same.
+            <p role="status">
+              You won’t get emails about {label}. Other emails, push alerts, and
+              Activity are unchanged.
             </p>
+            <button type="button" onClick={() => void save(true)}>
+              Undo
+            </button>
+          </>
+        )}
+        {state === 'resubscribed' && (
+          <>
+            <p role="status">You’ll keep getting emails about {label}.</p>
+            <button type="button" onClick={() => void save(false)}>
+              Unsubscribe
+            </button>
+          </>
+        )}
+        {state === 'failed' && (
+          <>
+            <p role="alert">{error}</p>
             <button
               type="button"
               className="primary-button"
-              disabled={state === 'busy'}
-              onClick={() => void confirm()}
+              onClick={() => void save(subscribe)}
             >
-              {state === 'busy' ? 'Unsubscribing…' : 'Unsubscribe'}
+              Try again
             </button>
-            {error && <p role="alert">{error}</p>}
           </>
         )}
         <p>

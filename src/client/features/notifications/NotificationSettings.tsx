@@ -4,6 +4,7 @@ import { useApiResource } from '../../api/useApiResource';
 import { PushDevice } from '../push';
 import {
   notificationCategories,
+  offersPush,
   type NotificationCategory,
 } from '../../../shared/notification-categories';
 
@@ -77,22 +78,36 @@ function Choices({ preferences }: { preferences: Preference[] }) {
                 {rows.map(({ item, label }) => (
                   <tr key={item.category}>
                     <th scope="row">{label}</th>
-                    {(['push', 'email'] as const).map((channel) => (
-                      <td key={channel}>
-                        <input
-                          type="checkbox"
-                          aria-label={`${channel === 'push' ? 'Push' : 'Email'}: ${label}`}
-                          checked={item[channel]}
-                          disabled={saving !== null}
-                          onChange={(event) =>
-                            void change({
-                              ...item,
-                              [channel]: event.target.checked,
-                            })
-                          }
-                        />
-                      </td>
-                    ))}
+                    {(['push', 'email'] as const).map((channel) =>
+                      channel === 'push' && !offersPush(item.category) ? (
+                        <td key={channel}>
+                          <span
+                            className="notification-unavailable"
+                            aria-hidden="true"
+                          >
+                            –
+                          </span>
+                          <span className="visually-hidden">
+                            Push isn’t available
+                          </span>
+                        </td>
+                      ) : (
+                        <td key={channel}>
+                          <input
+                            type="checkbox"
+                            aria-label={`${channel === 'push' ? 'Push' : 'Email'}: ${label}`}
+                            checked={item[channel]}
+                            disabled={saving !== null}
+                            onChange={(event) =>
+                              void change({
+                                ...item,
+                                [channel]: event.target.checked,
+                              })
+                            }
+                          />
+                        </td>
+                      ),
+                    )}
                   </tr>
                 ))}
               </tbody>

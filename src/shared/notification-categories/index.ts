@@ -24,9 +24,19 @@ export const notificationCategories = [
     group: 'Events',
     label: 'People accepting your co-host invitations',
   },
+  // One-time announcements from slowmass, which are never pushed.
+  {
+    id: 'announcement',
+    group: 'From slowmass',
+    label: 'Occasional updates',
+    emailOnly: true,
+  },
 ] as const;
 export type NotificationCategory =
   (typeof notificationCategories)[number]['id'];
+// Categories of Activity, which push and email describe; announcements are
+// operator-sent and have no Activity source.
+export type ActivityCategory = Exclude<NotificationCategory, 'announcement'>;
 export function isNotificationCategory(
   value: unknown,
 ): value is NotificationCategory {
@@ -34,4 +44,10 @@ export function isNotificationCategory(
 }
 export function notificationCategoryLabel(id: NotificationCategory) {
   return notificationCategories.find((category) => category.id === id)!.label;
+}
+// Email-only categories have no push choice; their push is always off.
+export function offersPush(id: NotificationCategory) {
+  return !notificationCategories.some(
+    (category) => category.id === id && 'emailOnly' in category,
+  );
 }

@@ -1,4 +1,4 @@
-import type { NotificationCategory } from '../../../shared/notification-categories';
+import type { ActivityCategory } from '../../../shared/notification-categories';
 import { EVENT_OVER_AFTER } from '../../membership';
 // The source index finds recent candidates without aggregating lifetime history.
 // Visibility remains authoritative at read time, including when a block hides
@@ -344,7 +344,7 @@ const categoryOf = `CASE WHEN e.kind='event_message' THEN COALESCE(
 export type DescribedNotification = {
   key: string;
   kind: Notification['kind'];
-  category: NotificationCategory;
+  category: ActivityCategory;
   postId: string | null;
   eventId: string | null;
   eventTitle: string | null;

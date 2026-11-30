@@ -16,7 +16,7 @@ import {
   parsePreference,
   readPreferences,
   savePreference,
-  unsubscribe as unsubscribeEmail,
+  setEmailByToken,
 } from './preferences';
 export const notifications = new Hono<{
   Bindings: Env;
@@ -125,15 +125,25 @@ notifications.put('/preferences', bodyLimit({ maxSize: 256 }), async (c) => {
 });
 
 // Unsubscribing needs no session: the token in each email authorizes exactly
-// one member's email for one category. Mail providers send the RFC 8058
-// one-click POST to /:token without an Origin header, so the composition root
-// exempts this route from its origin check; GET never changes anything, since
-// link scanners fetch URLs in email.
+// one member's email for one category. The in-app page posts as soon as it
+// opens, and posts again with subscribe: true to undo. Mail providers send
+// the RFC 8058 one-click POST to /:token without an Origin header, so the
+// composition root exempts this route from its origin check. GET never
+// changes anything, since link scanners fetch URLs in email.
 export const unsubscribe = new Hono<{ Bindings: Env }>();
-async function stop(c: Context<{ Bindings: Env }>, token: unknown) {
+async function setEmail(
+  c: Context<{ Bindings: Env }>,
+  token: unknown,
+  email: boolean,
+) {
   if (typeof token !== 'string' || token.length > 200 || !c.env.AUTH_SECRET)
     return c.json({ error: 'This unsubscribe link isn’t valid.' }, 400);
-  const category = await unsubscribeEmail(c.env.DB, c.env.AUTH_SECRET, token);
+  const category = await setEmailByToken(
+    c.env.DB,
+    c.env.AUTH_SECRET,
+    token,
+    email,
+  );
   return category
     ? c.json({ category })
     : c.json({ error: 'This unsubscribe link isn’t valid.' }, 400);
@@ -141,9 +151,11 @@ async function stop(c: Context<{ Bindings: Env }>, token: unknown) {
 unsubscribe.use('*', bodyLimit({ maxSize: 1024 }));
 unsubscribe.post('/', async (c) => {
   const body: unknown = await c.req.json().catch(() => null);
-  return stop(
-    c,
-    body && typeof body === 'object' && 'token' in body ? body.token : null,
-  );
+  if (!body || typeof body !== 'object' || !('token' in body))
+    return setEmail(c, null, false);
+  const subscribe = 'subscribe' in body ? body.subscribe : false;
+  if (typeof subscribe !== 'boolean')
+    return c.json({ error: 'This unsubscribe link isn’t valid.' }, 400);
+  return setEmail(c, body.token, subscribe);
 });
-unsubscribe.post('/:token', (c) => stop(c, c.req.param('token')));
+unsubscribe.post('/:token', (c) => setEmail(c, c.req.param('token'), false));

@@ -12,6 +12,7 @@
     "test": "vitest run",
     "db:migrate": "wrangler d1 migrations apply slowmass --local",
     "db:seed": "node scripts/dev/seed.mjs",
+    "announce": "node scripts/ops/announce.mjs",
     "auth:audit": "node scripts/ops/audit-auth-identity.mjs",
     "auth:schema": "node scripts/generate-auth-schema.mjs",
     "check:fast": "npm run format:check && npm run lint && npm run typecheck",

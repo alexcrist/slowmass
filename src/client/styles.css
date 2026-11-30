@@ -1070,6 +1070,9 @@ summary.settings-row::after {
 .notification-choices input:disabled {
   cursor: default;
 }
+.notification-unavailable {
+  color: var(--muted);
+}
 .person-link {
   display: inline-flex;
   gap: 10px;

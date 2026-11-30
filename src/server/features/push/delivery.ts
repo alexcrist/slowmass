@@ -1,5 +1,5 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push';
-import type { NotificationCategory } from '../../../shared/notification-categories';
+import type { ActivityCategory } from '../../../shared/notification-categories';
 import { authDate } from '../../auth';
 import type { Env } from '../../env';
 import {
@@ -28,7 +28,7 @@ type Target = {
 // Push services hold `normal` alerts on an idle phone, so anything a person
 // directed at the recipient is `high`; passive or bulk updates stay `normal`.
 // Every new category must choose; see docs/architecture.md#push-urgency.
-const urgency: Record<NotificationCategory, 'normal' | 'high'> = {
+const urgency: Record<ActivityCategory, 'normal' | 'high'> = {
   request: 'high',
   follower: 'high',
   joined: 'high',

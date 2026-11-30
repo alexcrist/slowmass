@@ -17,6 +17,7 @@ export type SentEmail = {
   replyTo: string[];
   subject: string;
   text: string;
+  html?: string;
 };
 
 // Simulated SES boundary: requires a SigV4 signature and decodes the message.
@@ -31,7 +32,10 @@ export async function readSesEmail(request: Request): Promise<SentEmail> {
     Destination: { ToAddresses?: string[]; BccAddresses?: string[] };
     ReplyToAddresses?: string[];
     Content: {
-      Simple: { Subject: { Data: string }; Body: { Text: { Data: string } } };
+      Simple: {
+        Subject: { Data: string };
+        Body: { Text: { Data: string }; Html?: { Data: string } };
+      };
     };
   };
   return {
@@ -40,6 +44,9 @@ export async function readSesEmail(request: Request): Promise<SentEmail> {
     replyTo: body.ReplyToAddresses ?? [],
     subject: body.Content.Simple.Subject.Data,
     text: body.Content.Simple.Body.Text.Data,
+    ...(body.Content.Simple.Body.Html
+      ? { html: body.Content.Simple.Body.Html.Data }
+      : {}),
   };
 }
 type Statement = { sql: string; params: unknown[] };

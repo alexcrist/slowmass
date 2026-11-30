@@ -5,6 +5,11 @@ import { describeNotification, type DescribedNotification } from './activity';
 import { notificationText } from './text';
 import { unsubscribeToken } from './preferences';
 import { alertAllowed, cleanupAlerts, recordAlert } from './alerts';
+import {
+  describeAnnouncement,
+  isAnnouncementKey,
+  recordAnnouncement,
+} from './announcement';
 
 // Emails per dispatch pass, each one SES request. Together with push this
 // stays well inside the Worker's per-invocation subrequest allowance.
@@ -98,16 +103,36 @@ async function finish(db: D1Database, item: Delivery, lease: string) {
     .run();
 }
 
-async function send(env: Env, secret: string, item: Delivery, lease: string) {
-  const recipient = await env.DB.prepare(
-    `SELECT u.email FROM user u JOIN membership m ON m.user_id=u.id AND m.status='active'
-    WHERE u.id=? AND u.emailVerified=1`,
-  )
-    .bind(item.recipient)
-    .first<string>('email');
-  const described = !recipient
-    ? null
-    : item.version === null
+type Message = {
+  subject: string;
+  text: string;
+  html?: string;
+  unsubscribe: string;
+  // Records that this email may have been delivered.
+  record: () => Promise<void>;
+};
+
+// The page link unsubscribes in the app; the header link is RFC 8058 one-click.
+async function unsubscribeLinks(
+  env: Env,
+  secret: string,
+  user: string,
+  category: Parameters<typeof unsubscribeToken>[2],
+) {
+  const token = await unsubscribeToken(secret, user, category);
+  return {
+    page: `${env.APP_ORIGIN}/#unsubscribe/${token}`,
+    oneClick: `${env.APP_ORIGIN}/api/unsubscribe/${token}`,
+  };
+}
+
+async function activityMessage(
+  env: Env,
+  secret: string,
+  item: Delivery,
+): Promise<Message | null> {
+  const described =
+    item.version === null
       ? await describeBlastCopy(env.DB, item.recipient, item.key)
       : await describeNotification(
           env.DB,
@@ -124,32 +149,70 @@ async function send(env: Env, secret: string, item: Delivery, lease: string) {
     channel: 'email' as const,
   };
   if (
-    !recipient ||
     !described?.email ||
     (!described.unread && described.category !== 'update_blast') ||
     !(await alertAllowed(env.DB, alert))
-  ) {
-    await finish(env.DB, item, lease);
-    return;
-  }
-  // The page link confirms in the app; the header link is RFC 8058 one-click.
-  const token = await unsubscribeToken(
+  )
+    return null;
+  const links = await unsubscribeLinks(
+    env,
     secret,
     item.recipient,
     described.category,
   );
-  const result = await sendNotificationEmail(env, {
-    to: recipient,
-    ...emailBody(
-      env.APP_ORIGIN,
-      described,
-      `${env.APP_ORIGIN}/#unsubscribe/${token}`,
-      item.version === null,
-    ),
-    unsubscribe: `${env.APP_ORIGIN}/api/unsubscribe/${token}`,
-  });
-  if (result === 'sent' || result === 'unknown')
-    await recordAlert(env.DB, alert);
+  return {
+    ...emailBody(env.APP_ORIGIN, described, links.page, item.version === null),
+    unsubscribe: links.oneClick,
+    record: () => recordAlert(env.DB, alert),
+  };
+}
+
+async function announcementMessage(
+  env: Env,
+  secret: string,
+  item: Delivery,
+): Promise<Message | null> {
+  const links = await unsubscribeLinks(
+    env,
+    secret,
+    item.recipient,
+    'announcement',
+  );
+  const email = await describeAnnouncement(
+    env.DB,
+    env.APP_ORIGIN,
+    item.recipient,
+    item.key,
+    links.page,
+  );
+  return email
+    ? {
+        ...email,
+        unsubscribe: links.oneClick,
+        record: () => recordAnnouncement(env.DB, item.recipient, item.key),
+      }
+    : null;
+}
+
+async function send(env: Env, secret: string, item: Delivery, lease: string) {
+  const recipient = await env.DB.prepare(
+    `SELECT u.email FROM user u JOIN membership m ON m.user_id=u.id AND m.status='active'
+    WHERE u.id=? AND u.emailVerified=1`,
+  )
+    .bind(item.recipient)
+    .first<string>('email');
+  const message = !recipient
+    ? null
+    : isAnnouncementKey(item.key)
+      ? await announcementMessage(env, secret, item)
+      : await activityMessage(env, secret, item);
+  if (!recipient || !message) {
+    await finish(env.DB, item, lease);
+    return;
+  }
+  const { record, ...email } = message;
+  const result = await sendNotificationEmail(env, { to: recipient, ...email });
+  if (result === 'sent' || result === 'unknown') await record();
   // Only a definite SES rejection is retried, after one and then ten minutes.
   // Anything that may have delivered, or a full daily budget, ends the row.
   if (result === 'rejected' && item.attempts < MAX_ATTEMPTS)

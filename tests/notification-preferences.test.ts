@@ -85,11 +85,14 @@ it('returns defaults that match earlier behavior and saves validated choices', a
     { category: 'event_cancelled', push: true, email: true },
     { category: 'host_invite', push: true, email: true },
     { category: 'host_accepted', push: true, email: false },
+    { category: 'announcement', push: false, email: true },
   ]);
   for (const body of [
     { category: 'nope', push: true, email: true },
     { category: 'comment', push: 'yes', email: true },
     { category: 'comment', push: true },
+    // Announcements are email only.
+    { category: 'announcement', push: true, email: true },
     null,
   ])
     expect((await runtime.request('alice', path, 'PUT', body)).status).toBe(
@@ -120,7 +123,7 @@ it('returns defaults that match earlier behavior and saves validated choices', a
     email: false,
   });
   await runtime.db.prepare("DELETE FROM avatar WHERE user_id='bob'").run();
-  expect((await preferences('bob')).length).toBe(14);
+  expect((await preferences('bob')).length).toBe(15);
 });
 
 it('emails only unread activity, describes it, and unsubscribes one category by link', async () => {
@@ -201,6 +204,32 @@ it('emails only unread activity, describes it, and unsubscribes one category by 
   });
   expect(after.find((p) => p.category === 'follower')?.email).toBe(true);
   // Repeating it, signed out from the in-app page, is harmless.
+  expect(
+    (await runtime.request(null, '/api/unsubscribe', 'POST', { token })).status,
+  ).toBe(200);
+  // The page's Undo turns the category's email back on, and only with a
+  // boolean.
+  expect(
+    (
+      await runtime.request(null, '/api/unsubscribe', 'POST', {
+        token,
+        subscribe: 'yes',
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    await (
+      await runtime.request(null, '/api/unsubscribe', 'POST', {
+        token,
+        subscribe: true,
+      })
+    ).json(),
+  ).toEqual({ category: 'comment' });
+  expect((await preferences()).find((p) => p.category === 'comment')).toEqual({
+    category: 'comment',
+    push: true,
+    email: true,
+  });
   expect(
     (await runtime.request(null, '/api/unsubscribe', 'POST', { token })).status,
   ).toBe(200);

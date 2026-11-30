@@ -1,4 +1,4 @@
-import type { NotificationCategory } from '../../../shared/notification-categories';
+import type { ActivityCategory } from '../../../shared/notification-categories';
 import type { DescribedNotification } from './activity';
 
 // What push alerts and emails say. Wording follows the Activity rows; event
@@ -48,7 +48,7 @@ export function notificationText(item: Content): NotificationText {
     ? `#post/${encodeURIComponent(item.postId)}`
     : activity;
   const sentences: Record<
-    NotificationCategory,
+    ActivityCategory,
     () => Omit<NotificationText, 'quote'>
   > = {
     request: () => ({
