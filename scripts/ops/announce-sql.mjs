@@ -52,3 +52,18 @@ export function announcementSql({
       SELECT user_id,'${key}',NULL,${now},${now} FROM (${eligible})`
     : `SELECT COUNT(*) AS eligible FROM (${eligible})`;
 }
+
+// Queues a test copy of an announcement for the one account with this email
+// (see announcement.ts for how a preview differs). Prints nothing about it.
+export function previewSql({ announcement, email, now }) {
+  if (!/^[a-z0-9-]{1,40}$/.test(announcement))
+    throw new Error(
+      'Announcement IDs use lowercase letters, digits and hyphens.',
+    );
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email))
+    throw new Error('Give the preview account’s email address.');
+  if (!Number.isSafeInteger(now)) throw new Error('Invalid time.');
+  return `INSERT OR IGNORE INTO email_delivery(recipient_id,event_key,version,created_at,available_at)
+    SELECT id,'announcement:${announcement}:preview',NULL,${now},${now} FROM user
+    WHERE lower(email)='${email}' AND emailVerified=1`;
+}

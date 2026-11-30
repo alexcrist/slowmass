@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { cleanupAccounts } from '../src/server/features/account';
-import { announcementSql } from '../scripts/ops/announce-sql.mjs';
+import { announcementSql, previewSql } from '../scripts/ops/announce-sql.mjs';
 import {
   seedProfilePhotos,
   testRuntime,
@@ -288,4 +288,40 @@ it('counts members with a photo who joined after the recipient', async () => {
   await cron();
   expect(sent[0].text).toContain('1 person joined slowmass since you did.');
   expect(sent[0].html).toContain('<strong>1 person</strong> joined slowmass');
+});
+
+it('sends a preview to one account without using up its announcement', async () => {
+  const preview = async () => {
+    const sql = previewSql({
+      announcement: 'holiday-2026',
+      email: 'alice@example.com',
+      now: Date.now(),
+    });
+    expect((await runtime.db.prepare(sql).run()).meta.changes).toBe(1);
+    await cron();
+  };
+  await queue();
+  await cron();
+  // Already sent, and recently active: a preview still goes out.
+  await runtime.db
+    .prepare("UPDATE session SET updatedAt=? WHERE userId='alice'")
+    .bind(Date.now())
+    .run();
+  await preview();
+  expect(sent).toHaveLength(2);
+  expect(sent[1].subject).toBe('slowmass juicy content');
+  // Photos from the last 30 days, including the one before alice's last open.
+  expect(sent[1].text).toContain(
+    'david and carol posted 4 photos since you were last here.',
+  );
+  expect(
+    await runtime.db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM announcement_sent WHERE user_id='alice'",
+      )
+      .first('n'),
+  ).toBe(1);
+  expect(() =>
+    previewSql({ announcement: 'holiday-2026', email: "x'@y.co", now: 0 }),
+  ).toThrow();
 });

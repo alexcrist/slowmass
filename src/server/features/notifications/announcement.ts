@@ -10,6 +10,20 @@ export function isAnnouncementKey(key: string) {
   return key.startsWith(ANNOUNCEMENT_KEY_PREFIX);
 }
 
+// `announcement:<id>:preview` is an operator's test copy for one account: it
+// ignores whether the announcement was already sent, counts photos from the
+// last PREVIEW_DAYS instead of since the last open, and is never recorded.
+const PREVIEW_SUFFIX = ':preview';
+const PREVIEW_DAYS = 30;
+function parseKey(key: string) {
+  const rest = key.slice(ANNOUNCEMENT_KEY_PREFIX.length);
+  const preview = rest.endsWith(PREVIEW_SUFFIX);
+  return {
+    id: preview ? rest.slice(0, -PREVIEW_SUFFIX.length) : rest,
+    preview,
+  };
+}
+
 type Waiting = {
   // Pending follow requests from active, unblocked members with a photo.
   requests: number;
@@ -59,7 +73,11 @@ const lastOpen = `SELECT MAX(CASE typeof(updatedAt) WHEN 'text' THEN unixepoch(u
 const unblocked = (other: string) =>
   `NOT EXISTS(SELECT 1 FROM block b WHERE (b.blocker_id=?1 AND b.target_id=${other}) OR (b.blocker_id=${other} AND b.target_id=?1))`;
 
-async function readWaiting(db: D1Database, user: string): Promise<Waiting> {
+async function readWaiting(
+  db: D1Database,
+  user: string,
+  since: number | null,
+): Promise<Waiting> {
   const [requests, posters, joined] = await db.batch<{
     handle: string;
     n: number;
@@ -82,13 +100,13 @@ async function readWaiting(db: D1Database, user: string): Promise<Waiting> {
           JOIN avatar a ON a.user_id=f.target_id
           JOIN profile pr ON pr.user_id=f.target_id
           JOIN post p ON p.user_id=f.target_id AND p.state='published'
-            AND p.published_at>(${lastOpen})
+            AND p.published_at>COALESCE(?2,(${lastOpen}))
           WHERE f.follower_id=?1 AND f.status='accepted' AND ${unblocked('f.target_id')}
           GROUP BY f.target_id)
         SELECT handle,n,COUNT(*) OVER() AS posters,SUM(n) OVER() AS total
         FROM counted ORDER BY latest DESC LIMIT 2`,
       )
-      .bind(user),
+      .bind(user, since),
     db
       .prepare(
         `SELECT COUNT(*) AS n FROM membership m
@@ -131,7 +149,7 @@ export async function describeAnnouncement(
   key: string,
   unsubscribe: string,
 ): Promise<AnnouncementEmail | null> {
-  const id = key.slice(ANNOUNCEMENT_KEY_PREFIX.length);
+  const { id, preview } = parseKey(key);
   const copy = Object.hasOwn(announcements, id) ? announcements[id] : null;
   if (!copy) return null;
   const eligible = await db
@@ -141,12 +159,16 @@ export async function describeAnnouncement(
       JOIN notification_category c ON c.id='announcement'
       LEFT JOIN notification_preference p ON p.user_id=m.user_id AND p.category=c.id
       WHERE m.user_id=?1 AND m.status='active' AND COALESCE(p.email,c.email)=1
-        AND NOT EXISTS(SELECT 1 FROM announcement_sent s WHERE s.announcement=?2 AND s.user_id=m.user_id)`,
+        AND (?3 OR NOT EXISTS(SELECT 1 FROM announcement_sent s WHERE s.announcement=?2 AND s.user_id=m.user_id))`,
     )
-    .bind(user, id)
+    .bind(user, id, preview ? 1 : 0)
     .first();
   if (!eligible) return null;
-  const waiting = await readWaiting(db, user);
+  const waiting = await readWaiting(
+    db,
+    user,
+    preview ? Date.now() - PREVIEW_DAYS * 86_400_000 : null,
+  );
   if (!waiting.requests && !waiting.photos) return null;
   const words = copy(waiting);
   // Each line leads with its subject in bold in the HTML part.
@@ -203,10 +225,12 @@ export async function recordAnnouncement(
   user: string,
   key: string,
 ) {
+  const { id, preview } = parseKey(key);
+  if (preview) return;
   await db
     .prepare(
       'INSERT OR IGNORE INTO announcement_sent(announcement,user_id,sent_at) VALUES(?,?,?)',
     )
-    .bind(key.slice(ANNOUNCEMENT_KEY_PREFIX.length), user, Date.now())
+    .bind(id, user, Date.now())
     .run();
 }
