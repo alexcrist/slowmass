@@ -49,24 +49,6 @@ export function EventLocationIcon() {
   );
 }
 
-export function EventStatusIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="9" r="3" />
-      <path d="M5.5 18a7 7 0 0 1 13 0" />
-    </svg>
-  );
-}
-
 export function CancelledStatus() {
   return (
     <span className="event-cancelled-status">

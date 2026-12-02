@@ -2000,6 +2000,9 @@ it('appends guests and events as their lists are extended', async () => {
     title: `Event ${eventId}`,
     isHost: false,
     response: null,
+    counts: null,
+    guests: 0,
+    portraits: [],
   });
   await mount(createElement(EventsPage, { when: 'past', canCreate: false }));
   await reply(pending('/api/events?when=past'), {
@@ -2014,6 +2017,114 @@ it('appends guests and events as their lists are extended', async () => {
   expect(visibleText()).toContain('Event e1');
   expect(visibleText()).toContain('Event e2');
   expect(visibleText()).not.toContain('Show more events');
+});
+
+it('shows upcoming events as themed cards with headcounts and your status', async () => {
+  const card = (overrides: Record<string, unknown>) => ({
+    ...details,
+    isHost: false,
+    response: null,
+    counts: null,
+    guests: 0,
+    portraits: [],
+    ...overrides,
+  });
+  await mount(createElement(EventsPage, { when: 'upcoming', canCreate: true }));
+  await reply(pending('/api/events?when=upcoming'), {
+    items: [
+      card({
+        id: 'e1',
+        title: 'Hosted',
+        isHost: true,
+        counts: { going: 8, maybe: 2 },
+        guests: 10,
+        appearance: { theme: 'disco', fontPairing: 'classic' },
+        portraits: [
+          { initial: 'B', avatarHandle: 'bob', avatar: 'v1' },
+          { initial: 'C', avatarHandle: null },
+        ],
+      }),
+      card({
+        id: 'e2',
+        title: 'Answered',
+        response: 'maybe',
+        counts: { going: 0, maybe: 1 },
+        guests: 1,
+      }),
+      card({ id: 'e3', title: 'Opened', guests: 3 }),
+      card({ id: 'e4', title: 'Asked', hostInvited: true }),
+    ],
+    next: null,
+  });
+  const cards = renderer.root.findAll(
+    (node) => node.type === 'a' && node.props.className === 'event-card',
+  );
+  const text = (index: number) =>
+    cards[index]
+      .findAll(() => true)
+      .flatMap((node) =>
+        node.children.filter((child) => typeof child === 'string'),
+      )
+      .join(' ');
+  expect(cards.map((node) => node.props.href)).toEqual(
+    ['e1', 'e2', 'e3', 'e4'].map((eventId) => `#event/${eventId}`),
+  );
+  expect(text(0)).toContain('8 going · 2 maybe');
+  expect(text(0)).toContain('Hosting');
+  expect(cards[0].props.style['--event-card-detail']).toBe(
+    palettes.disco.detail,
+  );
+  expect(cards[0].findAllByType('img').map((node) => node.props.src)).toEqual([
+    details.photoUrl,
+    '/media/avatar/bob?v=v1',
+  ]);
+  expect(text(1)).toContain('1 maybe');
+  expect(text(1)).toContain('Maybe');
+  // Without an answer, only the combined headcount.
+  expect(text(2)).toContain('3 guests');
+  expect(text(2)).toContain('Invited');
+  expect(text(3)).toContain('Asked to co-host');
+  expect(text(3)).toContain('No guests yet');
+});
+
+it('marks cancelled events on the past cover grid', async () => {
+  await mount(createElement(EventsPage, { when: 'past', canCreate: false }));
+  await reply(pending('/api/events?when=past'), {
+    items: [
+      {
+        ...details,
+        id: 'off',
+        title: 'Called off',
+        cancelled: true,
+        isHost: false,
+        response: 'going',
+        counts: { going: 4, maybe: 0 },
+        guests: 4,
+        portraits: [],
+      },
+      {
+        ...details,
+        id: 'done',
+        title: 'Done',
+        isHost: true,
+        response: 'going',
+        counts: { going: 9, maybe: 1 },
+        guests: 10,
+        portraits: [],
+      },
+    ],
+    next: null,
+  });
+  const tiles = renderer.root.findAll(
+    (node) => node.type === 'a' && node.props.className === 'event-tile',
+  );
+  expect(tiles.map((node) => node.props['data-cancelled'])).toEqual([
+    true,
+    undefined,
+  ]);
+  expect(visibleText()).toMatch(/Cancelled · .*Jan/);
+  expect(visibleText()).toMatch(/Jan.* · 9 went/);
+  expect(tiles[0].findByType('img').props.src).toBe(details.thumbnailUrl);
 });
 
 it('shows a new member the event preview with a name field, then the event once named', async () => {

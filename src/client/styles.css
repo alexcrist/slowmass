@@ -1942,15 +1942,6 @@ a.profile-tab {
   color: var(--ink);
   font-weight: 600;
 }
-.event-list .notification-content {
-  display: grid;
-  gap: 2px;
-  font-size: 15px;
-  line-height: 1.5;
-}
-.event-list .notification-content > p {
-  margin: 0;
-}
 .event-list-meta {
   display: flex;
   align-items: flex-start;
@@ -1967,6 +1958,231 @@ a.profile-tab {
 .event-list-meta > span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* Upcoming events: one column of cards, each painted in its event's theme. */
+.event-cards {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-card {
+  display: grid;
+  gap: 14px;
+  padding: 10px 10px 16px;
+  border-radius: 22px;
+  background: var(--event-card-background);
+  color: var(--event-card-ink);
+  text-decoration: none;
+  box-shadow:
+    inset 0 0 0 1px var(--event-card-line),
+    0 6px 18px rgb(0 0 0 / 10%);
+  overflow-wrap: anywhere;
+}
+.event-card:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.event-card-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--event-card-ink) 8%, transparent);
+}
+.event-card > :not(.event-card-cover) {
+  margin-inline: 6px;
+}
+.event-card-title {
+  margin: 0;
+  color: var(--event-card-detail);
+  font-family: var(--event-card-font);
+  font-weight: var(--event-card-weight);
+  font-size: 24px;
+  line-height: 1.15;
+}
+/* Scripts read small and display faces read large at the same size. */
+.event-card[data-font='handwritten'] .event-card-title {
+  font-size: 30px;
+}
+.event-card:is(
+    [data-font='bungee-shade'],
+    [data-font='monoton'],
+    [data-font='fascinate-inline']
+  )
+  .event-card-title {
+  font-size: 21px;
+  line-height: 1.25;
+}
+.event-card-when {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 20px;
+}
+.event-card-when p {
+  margin: 0;
+}
+.event-card-when strong {
+  font-weight: 600;
+}
+.event-card .event-date-badge {
+  --surface: color-mix(in srgb, var(--event-card-paper) 70%, transparent);
+  --detail: var(--event-card-detail);
+  --ink: var(--event-card-ink);
+  --card-line: var(--event-card-line);
+}
+.event-card-location {
+  color: var(--event-card-muted);
+}
+.event-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.event-card-guests {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--event-card-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+.event-card-faces {
+  display: flex;
+  flex: none;
+}
+.event-card-faces > * {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--event-card-paper);
+  border-radius: 50%;
+  object-fit: cover;
+  background: color-mix(
+    in srgb,
+    var(--event-card-ink) 14%,
+    var(--event-card-paper)
+  );
+  color: var(--event-card-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+.event-card-faces > * + * {
+  margin-left: -8px;
+}
+.event-card-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.event-card-status > span {
+  font-size: 14px;
+  line-height: 1;
+}
+.event-card-status[data-kind='host'] {
+  background: var(--event-card-ink);
+  color: var(--event-card-paper);
+}
+.event-card-status[data-kind='answer'] {
+  background: rgb(255 255 255 / 70%);
+}
+.event-card[data-scheme='dark'] .event-card-status[data-kind='answer'] {
+  background: rgb(255 255 255 / 14%);
+}
+.event-card-status[data-kind='invited'] {
+  border-color: var(--event-card-muted);
+}
+
+/* Past and cancelled events: a cover grid. */
+.event-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 700px) {
+  .event-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px 16px;
+  }
+}
+.event-tile {
+  display: grid;
+  gap: 2px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.event-tile-cover {
+  position: relative;
+  display: block;
+  margin-bottom: 6px;
+}
+.event-tile-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--hover);
+}
+.event-tile[data-cancelled] .event-tile-cover img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.event-tile-cancelled {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border-radius: 999px;
+  background: #171717;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+.event-tile-cancelled svg {
+  width: 14px;
+  height: 14px;
+}
+.event-tile-title {
+  font-size: 15px;
+  line-height: 19px;
+}
+.event-tile[data-cancelled] .event-tile-title {
+  color: var(--muted);
+}
+.event-tile-meta {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 19px;
 }
 .event {
   --post-content-gap: 16px;
@@ -2014,8 +2230,7 @@ a.profile-tab {
   margin-top: 0;
 }
 .event-information[data-cancelled] .event-when-text > *,
-.event-information[data-cancelled] .event-location > span:nth-child(2),
-.event-list li[data-cancelled] .event-list-meta > span {
+.event-information[data-cancelled] .event-location > span:nth-child(2) {
   text-decoration: line-through;
 }
 .event-cancelled-status {
@@ -2028,18 +2243,6 @@ a.profile-tab {
 .event-cancelled-status svg {
   width: 1em;
   height: 1em;
-}
-.event-list-title {
-  display: flex;
-  align-items: baseline;
-  column-gap: 8px;
-  flex-wrap: wrap;
-}
-.event-list-title .event-cancelled-status {
-  align-items: baseline;
-}
-.event-list-title .event-cancelled-status svg {
-  align-self: center;
 }
 .event-information > .event-cancelled-status {
   justify-self: start;

@@ -1378,6 +1378,68 @@ it('closes answers when the event is over and lists upcoming and past events', a
   void soon;
 });
 
+it('lists headcounts and a few faces, keeping answer counts for hosts and guests who answered', async () => {
+  const party = await event(details({ title: 'Party' }));
+  const off = await event(
+    details({ title: 'Called off', startsAt: Date.now() + 2 * day }),
+  );
+  await respond('bob', party.id, 'going', party.token);
+  await respond('carol', party.id, 'maybe', party.token);
+  await open('david', party.token);
+  await respond('bob', off.id, 'going', off.token);
+  expect(
+    (
+      await runtime.request('alice', `/api/events/${off.id}/cancel`, 'POST', {
+        messageId: crypto.randomUUID(),
+      })
+    ).status,
+  ).toBe(200);
+  type Listed = {
+    title: string;
+    cancelled: boolean;
+    counts: { going: number; maybe: number } | null;
+    guests: number;
+    portraits: { initial: string; avatarHandle: string | null }[];
+  };
+  const list = async (actor: string, when = 'upcoming') =>
+    (
+      (await (
+        await runtime.request(actor, `/api/events?when=${when}`)
+      ).json()) as { items: Listed[] }
+    ).items;
+  // The host and a guest who answered see each answer's count.
+  for (const actor of ['alice', 'bob'])
+    expect(await list(actor)).toMatchObject([
+      { title: 'Party', counts: { going: 1, maybe: 1 }, guests: 2 },
+    ]);
+  // Someone who only opened the link sees the combined headcount, as on the
+  // event page.
+  const [opened] = await list('david');
+  expect(opened).toMatchObject({ title: 'Party', counts: null, guests: 2 });
+  expect(opened.portraits.map((person) => person.avatarHandle).sort()).toEqual([
+    'bob',
+    'carol',
+  ]);
+  // Blocked people leave the faces and the counts.
+  await runtime.db.prepare("INSERT INTO block VALUES('alice','carol',1)").run();
+  expect(await list('alice')).toMatchObject([
+    {
+      counts: { going: 1, maybe: 0 },
+      guests: 1,
+      portraits: [{ avatarHandle: 'bob' }],
+    },
+  ]);
+  // Cancelled events leave Upcoming for Past even before they start.
+  expect(await list('bob', 'past')).toMatchObject([
+    {
+      title: 'Called off',
+      cancelled: true,
+      counts: { going: 1 },
+      portraits: [],
+    },
+  ]);
+});
+
 it('keeps events unlisted until a member opens their link, even for followers and pending hosts', async () => {
   const future = await event(details({ title: 'Unlisted future event' }));
   const past = await event(

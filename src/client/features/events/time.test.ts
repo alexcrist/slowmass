@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import {
   clockTime,
   currentTimeZone,
-  eventStart,
+  eventDay,
+  eventSoon,
   eventWhen,
   fromZoned,
   zonedInput,
@@ -68,9 +69,28 @@ it('formats event times in the event time zone with its name', () => {
     start: when.start,
     end: null,
   });
-  expect(eventStart({ startsAt: start, endsAt: null, timeZone: zone })).toMatch(
-    /Jan 4.*7:00/,
-  );
+});
+
+it('says how soon an event starts by the calendar in its time zone', () => {
+  const zone = 'America/Los_Angeles';
+  // Wednesday, Dec 2, 2026, 11 PM in Los Angeles (already Thursday in UTC).
+  const now = Date.UTC(2026, 11, 3, 7, 0);
+  const at = (day: number, hour: number) =>
+    fromZoned(`2026-12-${String(day).padStart(2, '0')}`, `${hour}:00`, zone)!;
+  const soon = (startsAt: number) =>
+    eventSoon({ startsAt, endsAt: null, timeZone: zone }, now).day;
+  expect(soon(at(2, 19))).toBe('Today');
+  expect(soon(at(3, 10))).toBe('Tomorrow');
+  expect(soon(at(5, 10))).toMatch(/Saturday/);
+  expect(soon(at(8, 15))).toMatch(/Tuesday/);
+  expect(soon(at(9, 15))).toMatch(/Wed.*Dec.*9/);
+  expect(soon(at(9, 15))).not.toMatch(/2026/);
+  expect(
+    eventSoon({ startsAt: at(5, 10), endsAt: null, timeZone: zone }, now).time,
+  ).toMatch(/10:00/);
+  expect(
+    eventDay({ startsAt: Date.UTC(2025, 10, 24, 20), timeZone: zone }, now),
+  ).toMatch(/Nov.*24.*2025/);
 });
 
 it('formats time-input values and zone names for the event editor', () => {

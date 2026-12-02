@@ -75,14 +75,14 @@ export type EventItem = EventDetails & {
   isHost: boolean;
   hostInvited?: boolean;
   response: Answer | null;
+  // Only hosts and people who answered see how others answered; everyone
+  // else sees the combined Going and Maybe headcount.
+  counts: Record<'going' | 'maybe', number> | null;
+  guests: number;
+  // A few Going and Maybe faces, on upcoming events only.
+  portraits: {
+    initial: string;
+    avatarHandle: string | null;
+    avatar?: string | null;
+  }[];
 };
-export function yourAnswer(isHost: boolean, response: Answer | null) {
-  if (isHost) return 'You’re hosting';
-  return response === 'going'
-    ? 'You’re going'
-    : response === 'maybe'
-      ? 'You might go'
-      : response === 'declined'
-        ? 'You can’t go'
-        : 'You’re invited';
-}

@@ -135,23 +135,61 @@ export function zoneName(ms: number, timeZone: string) {
       .find((part) => part.type === 'timeZoneName')?.value ?? timeZone
   );
 }
-// One line for lists and Activity.
-export function eventStart({ startsAt, timeZone }: When) {
-  return new Intl.DateTimeFormat(undefined, {
-    timeZone,
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: isViewerZone(timeZone) ? undefined : 'short',
-  }).format(startsAt);
-}
-
 // The calendar-page badge beside the date: a short month over the day, in
 // the event's time zone.
 export function dateBadge(ms: number, timeZone: string) {
   const format = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat('en-US', { timeZone, ...options }).format(ms);
   return { month: format({ month: 'short' }), day: format({ day: 'numeric' }) };
+}
+
+// Whole calendar days from one instant to another in a time zone.
+function dayNumber(ms: number, timeZone: string) {
+  const { year, month, day } = zonedParts(ms, timeZone);
+  return Date.UTC(year, month - 1, day) / 86400000;
+}
+// How soon an event starts, by the calendar in its time zone: Today,
+// Tomorrow, a weekday within the next week, then a short date. The time
+// follows separately, with its zone abbreviation when it differs.
+export function eventSoon(
+  { startsAt, timeZone }: When,
+  now = Date.now(),
+): { day: string; time: string } {
+  const days = dayNumber(startsAt, timeZone) - dayNumber(now, timeZone);
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(undefined, { timeZone, ...options }).format(
+      startsAt,
+    );
+  const day =
+    days <= 0
+      ? 'Today'
+      : days === 1
+        ? 'Tomorrow'
+        : days < 7
+          ? format({ weekday: 'long' })
+          : eventDay({ startsAt, timeZone }, now);
+  return {
+    day,
+    time: format({
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: isViewerZone(timeZone) ? undefined : 'short',
+    }),
+  };
+}
+// A short date such as "Tue, Nov 24", with the year when it is not this one.
+export function eventDay(
+  { startsAt, timeZone }: Omit<When, 'endsAt'>,
+  now = Date.now(),
+) {
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year:
+      zonedParts(startsAt, timeZone).year === zonedParts(now, timeZone).year
+        ? undefined
+        : 'numeric',
+  }).format(startsAt);
 }
