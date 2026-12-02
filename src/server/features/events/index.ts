@@ -269,20 +269,22 @@ export async function saveEventPhoto(
       });
     }
     const now = Date.now();
+    // The old cover is queued only when the replacement below will apply.
+    const replaceable = `id=? AND state IN ('pending','published') AND cancelled_at IS NULL
+      AND EXISTS(SELECT 1 FROM event_host h JOIN membership m ON m.user_id=h.user_id AND m.status='active'
+        WHERE h.event_id=event.id AND h.user_id=?)`;
     const saved = await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO photo_cleanup(object_key,not_before) SELECT object_key,? FROM event
-        WHERE id=? AND object_key IS NOT NULL ON CONFLICT DO NOTHING`,
-      ).bind(now, id),
+        WHERE ${replaceable} AND object_key IS NOT NULL ON CONFLICT DO NOTHING`,
+      ).bind(now, id, actor),
       env.DB.prepare(
         `INSERT INTO photo_cleanup(object_key,not_before) SELECT thumbnail_key,? FROM event
-        WHERE id=? AND thumbnail_key IS NOT NULL ON CONFLICT DO NOTHING`,
-      ).bind(now, id),
+        WHERE ${replaceable} AND thumbnail_key IS NOT NULL ON CONFLICT DO NOTHING`,
+      ).bind(now, id, actor),
       env.DB.prepare(
         `UPDATE event SET state='published',object_key=?,thumbnail_key=?,width=?,height=?
-        WHERE id=? AND state IN ('pending','published') AND cancelled_at IS NULL
-          AND EXISTS(SELECT 1 FROM event_host h JOIN membership m ON m.user_id=h.user_id AND m.status='active'
-            WHERE h.event_id=event.id AND h.user_id=?)`,
+        WHERE ${replaceable}`,
       ).bind(key, thumbnailKey, photo.width, photo.height, id, actor),
       env.DB.prepare(
         "UPDATE photo_attempt SET state=CASE WHEN EXISTS(SELECT 1 FROM event WHERE id=? AND object_key=?) THEN 'done' ELSE 'failed' END WHERE id=?",
@@ -1413,8 +1415,15 @@ export async function cleanupEvents(db: D1Database, bucket: R2Bucket) {
         )
         .bind(row.object_key)
         .first()
-    )
+    ) {
+      // A key still in use is not due; drop its entry so it cannot block the
+      // queue. Deleting the event or message queues the key again.
+      await db
+        .prepare('DELETE FROM photo_cleanup WHERE object_key=?')
+        .bind(row.object_key)
+        .run();
       continue;
+    }
     try {
       await bucket.delete(row.object_key);
       await releaseStorage(db, row.object_key);

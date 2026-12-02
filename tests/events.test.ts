@@ -2833,6 +2833,41 @@ it('processes cover photos for hosts and replaces them retry-safely', async () =
   }
 });
 
+it('drops cleanup entries for covers still in use so the queue keeps draining', async () => {
+  const { id } = await event();
+  const db = runtime.db as unknown as D1Database;
+  const bucket = (await runtime.worker.getR2Bucket(
+    'PHOTOS',
+  )) as unknown as R2Bucket;
+  const cover = `events/${id}.webp`;
+  const thumbnail = `events/${id}-thumb.webp`;
+  const orphan = `events/messages/${crypto.randomUUID()}.webp`;
+  for (const key of [cover, orphan]) await bucket.put(key, 'synthetic');
+  // Entries for the live cover sit ahead of a photo that is really due,
+  // as a replacement that lost a race with cancellation once left them.
+  await runtime.db
+    .prepare(
+      'INSERT INTO photo_cleanup(object_key,not_before) VALUES(?,-2),(?,-1),(?,0)',
+    )
+    .bind(cover, thumbnail, orphan)
+    .run();
+  await cleanupEvents(db, bucket);
+  await cleanupEvents(db, bucket);
+  expect(await bucket.get(cover)).not.toBeNull();
+  expect(await bucket.get(orphan)).toBeNull();
+  expect(
+    await runtime.db
+      .prepare(
+        'SELECT COUNT(*) AS n FROM photo_cleanup WHERE object_key IN (?,?,?)',
+      )
+      .bind(cover, thumbnail, orphan)
+      .first('n'),
+  ).toBe(0);
+  expect((await runtime.request('alice', `/media/events/${id}`)).status).toBe(
+    200,
+  );
+});
+
 it('authorizes preview cover bytes through the current link, including warm cache revocation', async () => {
   const { id, token } = await event(
     details({ startsAt: Date.UTC(2030, 0, 5, 3) }),

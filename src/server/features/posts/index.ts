@@ -365,8 +365,14 @@ export async function cleanupPosts(db: D1Database, bucket: R2Bucket) {
         .prepare('SELECT 1 FROM post WHERE object_key=? OR thumbnail_key=?')
         .bind(row.object_key, row.object_key)
         .first()
-    )
+    ) {
+      // Never delete a key still in use; drop its entry so it cannot block the queue.
+      await db
+        .prepare('DELETE FROM photo_cleanup WHERE object_key=?')
+        .bind(row.object_key)
+        .run();
       continue;
+    }
     try {
       await bucket.delete(row.object_key);
       await releaseStorage(db, row.object_key);
