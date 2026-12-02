@@ -3709,3 +3709,53 @@ html {
     transition: transform 200ms ease-out;
   }
 }
+
+/* Installed iPhone/iPad app: pull down from the top to reload. The indicator
+   sits in the gap iOS's rubber band opens above the page. */
+.pull-to-reload {
+  position: fixed;
+  z-index: 30;
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+}
+.pull-to-reload svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(var(--pull-turn, 0deg));
+}
+.pull-to-reload[data-ready],
+.pull-to-reload[data-reloading] {
+  color: var(--ink);
+}
+.pull-to-reload[data-reloading] {
+  opacity: 1 !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pull-to-reload[data-reloading] svg {
+    animation: pull-to-reload-spin 800ms linear infinite;
+  }
+}
+@keyframes pull-to-reload-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -841,13 +841,11 @@ it('lets event-only members browse, scroll, search, and open profiles from Find'
 });
 
 it('keeps Activity and Settings in the event-only phone header', async () => {
-  const reselect = vi.fn();
   await mount(
     createElement(HeaderActions, {
       page: 'notifications',
       unreadCount: 3,
       eventOnly: true,
-      onReselect: reselect,
     }),
   );
   const links = renderer.root.findAllByType('a');
@@ -859,14 +857,6 @@ it('keeps Activity and Settings in the event-only phone header', async () => {
   expect(
     renderer.root.findByProps({ className: 'nav-badge' }).children,
   ).toEqual(['3']);
-  await act(async () =>
-    links[0].props.onClick({
-      button: 0,
-      preventDefault: vi.fn(),
-      defaultPrevented: false,
-    }),
-  );
-  expect(reselect).toHaveBeenCalledOnce();
 });
 
 it('opens an event from its URL, then shows guests only after answering', async () => {

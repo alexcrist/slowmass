@@ -74,13 +74,12 @@ function MemberPages({
   onSignOut,
   signingOut,
 }: MemberProps) {
-  const { route, backRoute, eventRoute, navigate, resetScroll } = useRoute();
+  const { route, backRoute, eventRoute, navigate } = useRoute();
   const [page, handle, profileTab] = route.split('/');
   const pageKey =
     page === 'profile' ? route.split('/').slice(0, 2).join('/') : route;
   const [profile, setProfile] = useState(initialProfile);
   const [avatarVersion, setAvatarVersion] = useState(0);
-  const [pageVersion, setPageVersion] = useState(0);
   const ready = Boolean(profile?.hasAvatar);
   // Members without a photo can browse people but must finish setup to follow.
   const eventOnly = Boolean(profile && !ready);
@@ -401,11 +400,6 @@ function MemberPages({
         );
     }
   }
-  function reselect() {
-    notifications.refresh();
-    setPageVersion((version) => version + 1);
-    resetScroll();
-  }
   return (
     <>
       {active &&
@@ -415,7 +409,6 @@ function MemberPages({
             page={page}
             unreadCount={unreadCount}
             eventOnly={eventOnly}
-            onReselect={reselect}
           />,
           headerSlot,
         )}
@@ -426,18 +419,17 @@ function MemberPages({
           avatarVersion={avatarVersion}
           eventOnly={eventOnly}
           unreadCount={unreadCount}
-          onReselect={reselect}
         />
       )}
       <UnreadActivityProvider
         unread={notifications.unread}
         onChange={notifications.refresh}
       >
-        <PageHistoryProvider key={pageVersion}>
+        <PageHistoryProvider>
           <DiscoverHistoryProvider>
             <CommentHistoryProvider>
               <section
-                key={active ? `${pageKey}:${pageVersion}` : 'onboarding'}
+                key={active ? pageKey : 'onboarding'}
                 data-page={active ? page : 'onboarding'}
                 className={`member-content ${joining ? 'event-join' : !active || needsPhoto ? 'onboarding' : ['feed', 'profile', 'post', 'event', 'new-event'].includes(page) || (!eventOnly && ['compose', 'edit'].includes(page)) ? 'photo-screen' : ''}${eventOnly ? ' event-only' : ''}`}
                 aria-labelledby={joining ? undefined : 'screen-title'}

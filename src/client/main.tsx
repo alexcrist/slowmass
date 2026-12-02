@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Welcome } from './features/welcome';
 import './styles.css';
-import { InstallProvider } from './features/install';
+import { InstallProvider, PullToReload } from './features/install';
 import { observePushWindow } from './features/push';
 import { Unsubscribe } from './features/notifications';
 
@@ -38,6 +38,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <InstallProvider>
       <Root />
+      <PullToReload />
     </InstallProvider>
   </StrictMode>,
 );

@@ -152,7 +152,7 @@ it('unmounts edit forms across repeated feed/profile/settings navigation without
   ).toBe(false);
 });
 
-it('restores route offsets on Back/Forward and app links, ignores duplicate events, and resets on reselection', async () => {
+it('restores route offsets on Back/Forward and app links and ignores duplicate events', async () => {
   const address = new URL('https://slowmass.com/#feed');
   const events = new EventTarget();
   const disconnect = vi.fn();
@@ -177,8 +177,8 @@ it('restores route offsets on Back/Forward and app links, ignores duplicate even
   };
   vi.stubGlobal('window', win);
   function Route() {
-    const { route, resetScroll } = useRoute();
-    return createElement('button', { onClick: resetScroll }, route);
+    const { route } = useRoute();
+    return createElement('span', null, route);
   }
   await act(async () => {
     renderer = create(createElement(Route));
@@ -201,10 +201,6 @@ it('restores route offsets on Back/Forward and app links, ignores duplicate even
   expect(win.scrollY).toBe(450);
   await go('#feed');
   expect(win.scrollY).toBe(1800);
-  await act(async () => renderer!.root.findByType('button').props.onClick());
-  expect(win.scrollY).toBe(0);
-  await go('#post/one');
-  expect(win.scrollY).toBe(0);
   await act(async () => renderer!.unmount());
   renderer = undefined;
   expect(win.history.scrollRestoration).toBe('auto');

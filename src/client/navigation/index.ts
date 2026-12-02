@@ -88,11 +88,6 @@ export function useRoute() {
       // hashchange event could mount a profile under its released username.
       change();
     },
-    resetScroll() {
-      stopRestoring.current?.();
-      positions.current.clear();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    },
     route,
     backRoute: routes[routes.length - 2] ?? 'feed',
     eventRoute: [...routes]

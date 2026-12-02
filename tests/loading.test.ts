@@ -1930,106 +1930,21 @@ it('saves an edited username and updates own-profile navigation after a conflict
   ).toBe('#profile/alice_new');
 });
 
-async function selectTab(label: string, modified = false) {
+// Tabs are plain links: selecting one changes the hash unless it is current.
+async function selectTab(label: string) {
   const link = renderer.root
     .findAllByType('a')
     .find((item) => item.props['aria-label'] === label)!;
-  const event = {
-    button: 0,
-    ctrlKey: modified,
-    defaultPrevented: false,
-    preventDefault: vi.fn(),
-  };
+  expect(link.props.onClick).toBeUndefined();
   await act(async () => {
-    link.props.onClick(event);
-    if (
-      !modified &&
-      !event.preventDefault.mock.calls.length &&
-      location.hash !== link.props.href
-    ) {
+    if (location.hash !== link.props.href) {
       location.hash = link.props.href;
       window.dispatchEvent(new Event('hashchange'));
     }
   });
-  return event;
 }
 
-it('reselecting Feed reloads the newest page without another account read or a persistent refresh button', async () => {
-  await mount(
-    createElement(MemberApp, {
-      initialProfile: ownProfile,
-      onSignOut: vi.fn(),
-      signingOut: false,
-    }),
-  );
-  await reply(pending('/api/posts?'), {
-    items: [post('first')],
-    next: 'older',
-  });
-  await click('Show more posts');
-  await reply(pending('/api/posts?cursor=older'), {
-    items: [post('older')],
-    next: null,
-  });
-  expect(visibleText()).toContain('Photo older');
-  expect(visibleText()).not.toContain('Refresh posts');
-  const event = await selectTab('Feed');
-  expect(event.preventDefault).toHaveBeenCalledOnce();
-  expect(visibleText()).toContain('Loading posts…');
-  expect(visibleText()).not.toContain('Photo older');
-  expect(
-    renderer.root.findAllByProps({ 'aria-label': 'End of posts' }),
-  ).toHaveLength(0);
-  expect(pending('/api/posts?').path).toBe('/api/posts?');
-  expect(
-    requests.filter((item) => item.path === '/api/people/self'),
-  ).toHaveLength(0);
-});
-
-it.each([
-  {
-    route: '#notifications',
-    label: 'Activity',
-    path: '/api/notifications?',
-    data: { items: [], next: null },
-    loading: 'Loading notifications…',
-  },
-  {
-    route: '#profile/alice',
-    label: 'Profile',
-    path: '/api/people/alice',
-    data: { profile: { ...ownProfile, relationship: 'self' } },
-    loading: 'Loading profile…',
-  },
-  {
-    route: '#profile',
-    label: 'Profile',
-    path: '/api/people/alice',
-    data: { profile: { ...ownProfile, relationship: 'self' } },
-    loading: 'Loading profile…',
-  },
-])(
-  'reselecting $route fetches current data in the installed app',
-  async ({ route, label, path, data, loading }) => {
-    location.hash = route;
-    vi.stubGlobal('navigator', { standalone: true });
-    await mount(
-      createElement(MemberApp, {
-        initialProfile: ownProfile,
-        onSignOut: vi.fn(),
-        signingOut: false,
-      }),
-    );
-    await reply(pending(path), data);
-    const event = await selectTab(label);
-    expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(visibleText()).toContain(loading);
-    expect(pending(path)).toBeDefined();
-    expect(visibleText()).not.toContain('Refresh notifications');
-  },
-);
-
-it('preserves draft input and normal modified navigation when a tab is selected again', async () => {
+it('selecting the current tab again keeps the page and its draft without new reads', async () => {
   location.hash = '#compose';
   await mount(
     createElement(MemberApp, {
@@ -2043,16 +1958,14 @@ it('preserves draft input and normal modified navigation when a tab is selected 
       .findByProps({ id: 'caption' })
       .props.onChange({ target: { value: 'Keep this draft' } });
   });
-  const compose = await selectTab('New post');
-  expect(compose.preventDefault).not.toHaveBeenCalled();
+  await selectTab('New post');
   expect(renderer.root.findByProps({ id: 'caption' }).props.value).toBe(
     'Keep this draft',
   );
   await selectTab('Feed');
   await reply(pending('/api/posts?'), { items: [], next: null });
   const count = requests.length;
-  const modified = await selectTab('Feed', true);
-  expect(modified.preventDefault).not.toHaveBeenCalled();
+  await selectTab('Feed');
   expect(requests).toHaveLength(count);
 });
 
@@ -2065,8 +1978,7 @@ it('Profile navigates home from another member and Settings hides empty blocked 
       signingOut: false,
     }),
   );
-  const event = await selectTab('Profile');
-  expect(event.preventDefault).not.toHaveBeenCalled();
+  await selectTab('Profile');
   expect(location.hash).toBe('#profile/alice');
   expect(pending('/api/people/alice')).toBeDefined();
   expect(visibleText()).not.toContain('Reload app');
@@ -2346,8 +2258,7 @@ it('opens older follow-request links in Activity', async () => {
     renderer.root.findAllByProps({ 'aria-label': 'Activity filters' }),
   ).toHaveLength(0);
   expect(pending('/api/notifications?')).toBeDefined();
-  const event = await selectTab('Activity');
-  expect(event.preventDefault).toHaveBeenCalledOnce();
+  await selectTab('Activity');
   expect(requests.some((item) => item.path.includes('/connections'))).toBe(
     false,
   );
@@ -2421,11 +2332,6 @@ it.each([
     expect(renderer.root.findAllByProps({ href: '#post/second' })).toHaveLength(
       1,
     );
-    await selectTab(label);
-    const refreshed = requests[requests.length - 1];
-    expect(refreshed.options?.signal?.aborted).not.toBe(true);
-    await loadProfile();
-    expect(cursor(pending(path))).toBe('');
   },
 );
 
@@ -2484,8 +2390,6 @@ it('appends older Activity as it scrolls and reloads the loaded pages after a po
   expect(renderer.root.findAllByProps({ href: '#post/second' })).toHaveLength(
     1,
   );
-  await selectTab('Activity');
-  expect(cursor(pending('/api/notifications?'))).toBe('');
 });
 
 it('supports direct post links, safe back navigation, unavailable posts, and retry', async () => {

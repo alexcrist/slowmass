@@ -1,5 +1,5 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
-import { currentRoute, profileHref } from '../../navigation';
+import { useEffect, useRef } from 'react';
+import { profileHref } from '../../navigation';
 import { SettingsIcon } from '../../navigation/SettingsIcon';
 import type { Profile } from './ProfileForm';
 import { followVisualViewport } from './viewport-shift';
@@ -47,14 +47,12 @@ export function MemberNavigation({
   avatarVersion,
   eventOnly = false,
   unreadCount,
-  onReselect,
 }: {
   page: string;
   profile: Profile;
   avatarVersion: number;
   eventOnly?: boolean;
   unreadCount: number | null;
-  onReselect: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(
@@ -85,14 +83,6 @@ export function MemberNavigation({
             item.page === 'profile'
               ? profileHref(profile.handle)
               : `#${item.page}`;
-          const route = currentRoute();
-          const canRefresh =
-            !needsSetup &&
-            ['feed', 'events', 'notifications', 'profile'].includes(
-              item.page,
-            ) &&
-            (href === `#${route}` ||
-              (item.page === 'profile' && route === 'profile'));
           const unread = item.page === 'notifications' ? unreadCount : null;
           const unreadDescription = unread
             ? `${unread >= 100 ? 'More than 99' : unread} unread ${unread === 1 ? 'notification' : 'notifications'}.`
@@ -106,11 +96,6 @@ export function MemberNavigation({
               }
               key={item.page}
               href={href}
-              onClick={(event) => {
-                if (!canRefresh || !reselects(event)) return;
-                event.preventDefault();
-                onReselect();
-              }}
               aria-label={item.label}
               aria-description={
                 [
@@ -118,7 +103,6 @@ export function MemberNavigation({
                   needsSetup
                     ? 'Set up your username and profile photo to use this feature.'
                     : '',
-                  canRefresh ? 'Select again to load the latest updates.' : '',
                 ]
                   .filter(Boolean)
                   .join(' ') || undefined
@@ -175,28 +159,15 @@ export function MemberNavigation({
   );
 }
 
-// Plain primary clicks on the current destination reload it in place.
-function reselects(event: MouseEvent<HTMLAnchorElement>) {
-  return !(
-    event.defaultPrevented ||
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey
-  );
-}
 // Phone header: Activity, plus Settings for members without a profile page.
 export function HeaderActions({
   page,
   unreadCount,
   eventOnly,
-  onReselect,
 }: {
   page: string;
   unreadCount: number | null;
   eventOnly: boolean;
-  onReselect: () => void;
 }) {
   const unread = unreadCount ?? 0;
   return (
@@ -211,11 +182,6 @@ export function HeaderActions({
             : undefined
         }
         aria-current={page === 'notifications' ? 'page' : undefined}
-        onClick={(event) => {
-          if (page !== 'notifications' || !reselects(event)) return;
-          event.preventDefault();
-          onReselect();
-        }}
       >
         <span className="nav-icon">
           <Icon path={activityPath} />
