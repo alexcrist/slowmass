@@ -23,15 +23,17 @@ export function overscrolled(
 }
 
 const phone = '(max-width: 899px)';
-const textField = `textarea, [contenteditable]:not([contenteditable='false']),
-  input:not([type='button'], [type='checkbox'], [type='color'], [type='file'],
-  [type='hidden'], [type='image'], [type='radio'], [type='range'],
-  [type='reset'], [type='submit'])`;
+
+// An on-screen keyboard takes far more height than any browser toolbar.
+const keyboardHeight = 150;
 
 // Keeps the phone bar on the visible bottom edge; the desktop sidebar is
-// full-height and never shifted. The shift applies only after a text field
-// loses focus (the keyboard closing), until the viewport is whole again, so
-// ordinary scrolling and overscroll never move the bar.
+// full-height and never shifted. The shift arms once the visual viewport
+// shrinks by a keyboard's height and applies until the viewport is whole
+// again, so ordinary scrolling and overscroll never move the bar. Arming on
+// the resize rather than on focusout also covers keyboards that close
+// because their focused field was removed (posting, navigating away), which
+// WebKit does not report as a focusout.
 export function followVisualViewport(element: HTMLElement) {
   const viewport = window.visualViewport;
   if (!viewport) return () => {};
@@ -61,24 +63,24 @@ export function followVisualViewport(element: HTMLElement) {
   function schedule() {
     if (afterKeyboard && !frame) frame = requestAnimationFrame(apply);
   }
-  function blurred(event: Event) {
-    const target = event.target as Element | null;
-    if (media.matches && target?.matches?.(textField)) {
+  function resized() {
+    if (
+      media.matches &&
+      viewport &&
+      window.innerHeight - viewport.height > keyboardHeight
+    )
       afterKeyboard = true;
-      schedule();
-    }
+    schedule();
   }
-  viewport.addEventListener('resize', schedule);
+  viewport.addEventListener('resize', resized);
   viewport.addEventListener('scroll', schedule);
   window.addEventListener('scroll', schedule, { passive: true });
-  document.addEventListener('focusout', blurred, true);
   media.addEventListener('change', schedule);
   return () => {
     cancelAnimationFrame(frame);
-    viewport.removeEventListener('resize', schedule);
+    viewport.removeEventListener('resize', resized);
     viewport.removeEventListener('scroll', schedule);
     window.removeEventListener('scroll', schedule);
-    document.removeEventListener('focusout', blurred, true);
     media.removeEventListener('change', schedule);
     element.style.removeProperty('--viewport-shift');
   };

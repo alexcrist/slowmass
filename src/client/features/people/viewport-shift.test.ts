@@ -42,13 +42,15 @@ function fakeWindow(phone: boolean) {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   });
-  // The document stands in for a text field losing focus.
-  const document = Object.assign(new EventTarget(), {
-    documentElement: { scrollHeight: 3000 },
-    matches: () => true,
-  });
-  vi.stubGlobal('document', document);
-  const closeKeyboard = () => document.dispatchEvent(new Event('focusout'));
+  vi.stubGlobal('document', { documentElement: { scrollHeight: 3000 } });
+  // The keyboard opens (shrinking the visual viewport) and closes, leaving
+  // whatever stuck offset the test sets next. No focus event is involved,
+  // as when the focused field is removed with the keyboard up.
+  const closeKeyboard = () => {
+    viewport.height = 420;
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.height = 760;
+  };
   vi.stubGlobal(
     'requestAnimationFrame',
     vi.fn((callback: FrameRequestCallback) => frames.push(callback)),
@@ -140,4 +142,16 @@ it('keeps the bar still while overscrolling or scrolling without a keyboard', ()
   viewport.dispatchEvent(new Event('scroll'));
   settle();
   expect(properties.get('--viewport-shift')).toBe('178px');
+});
+
+it('ignores toolbar-sized viewport resizes', () => {
+  const { viewport, properties, element, settle } = fakeWindow(true);
+  followVisualViewport(element);
+  viewport.height = 700;
+  viewport.dispatchEvent(new Event('resize'));
+  viewport.height = 760;
+  viewport.offsetTop = 60;
+  viewport.dispatchEvent(new Event('resize'));
+  settle();
+  expect(properties.has('--viewport-shift')).toBe(false);
 });
