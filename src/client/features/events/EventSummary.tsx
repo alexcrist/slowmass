@@ -16,6 +16,7 @@ import {
   type EventDetails,
   type Host,
 } from './types';
+import { avatarSrc } from '../../ui/avatar';
 
 // Members without a profile photo show their initial instead.
 export function PersonPhoto({
@@ -118,11 +119,7 @@ export function EventHostRow({
             key={host.handle}
             name={host.displayName}
             profileHandle={linked && host.hasAvatar ? host.handle : undefined}
-            src={
-              host.hasAvatar
-                ? `/media/avatar/${encodeURIComponent(host.handle)}`
-                : null
-            }
+            src={host.hasAvatar ? avatarSrc(host.handle, host.avatar) : null}
             size={32}
           />
         ))}
@@ -190,9 +187,7 @@ export function EventQuote({
                 key={host.handle}
                 name={host.displayName}
                 src={
-                  host.hasAvatar
-                    ? `/media/avatar/${encodeURIComponent(host.handle)}`
-                    : null
+                  host.hasAvatar ? avatarSrc(host.handle, host.avatar) : null
                 }
                 size={24}
               />

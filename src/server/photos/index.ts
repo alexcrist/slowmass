@@ -1,4 +1,5 @@
 export { privatePhoto } from './delivery';
+export { avatarVersionColumn, avatarVersionOf } from './avatar-version';
 
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 export const MAX_PHOTO_PIXELS = 40_000_000;

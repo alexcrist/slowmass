@@ -1,7 +1,14 @@
 import { FocusedPhoto } from '../../ui/FocusedPhoto';
+import { avatarSrc } from '../../ui/avatar';
 
-export function ProfilePhoto({ handle }: { handle: string }) {
-  const src = `/media/avatar/${encodeURIComponent(handle)}`;
+export function ProfilePhoto({
+  handle,
+  avatar,
+}: {
+  handle: string;
+  avatar?: string | null;
+}) {
+  const src = avatarSrc(handle, avatar);
   return (
     <FocusedPhoto
       key={handle}
@@ -9,7 +16,7 @@ export function ProfilePhoto({ handle }: { handle: string }) {
       triggerLabel={`Enlarge ${handle}'s profile photo`}
       triggerClass="profile-photo-button"
       openingZoom={1}
-      src={`${src}?size=large`}
+      src={avatarSrc(handle, avatar, 'large')}
       alt={`${handle}'s profile photo`}
       width={1600}
       height={1600}

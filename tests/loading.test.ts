@@ -7,6 +7,7 @@ import {
   type ReactTestRendererJSON,
 } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { forget } from '../src/client/api/memory';
 import { Welcome } from '../src/client/features/welcome/Welcome';
 import { MemberApp } from '../src/client/features/people/MemberApp';
 import {
@@ -45,6 +46,8 @@ type Request = {
 let requests: Request[];
 let renderer: ReactTestRenderer;
 beforeEach(() => {
+  // Screens remembered by an earlier test must not appear in the next.
+  forget();
   mockUploads((path, options) => fetch(path, options));
   authMocks.magicLink.mockReset();
   authMocks.signOut.mockReset();
@@ -1520,7 +1523,7 @@ it('continues a feed pinch inside the viewer around the moving midpoint', async 
   );
 });
 
-it('clears previous photo details during navigation and ignores a late, aborted response', async () => {
+it('clears previous photo details during navigation, ignores a late, aborted response, and shows a remembered photo only until its reread fails', async () => {
   await mount(createElement(PostDetail, { id: 'old' }));
   const old = pending('/api/posts/old');
   await act(async () => {
@@ -1536,12 +1539,14 @@ it('clears previous photo details during navigation and ignores a late, aborted 
   });
   expect(visibleText()).toContain('Loading photo…');
   expect(visibleText()).not.toContain('Photo new');
+  // The aborted late response was never remembered; the confirmed one was,
+  // and shows while it is reread.
   await act(async () => {
     renderer.update(createElement(PostDetail, { id: 'new' }));
   });
-  expect(visibleText()).toContain('Loading photo…');
-  expect(visibleText()).not.toContain('Photo new');
+  expect(visibleText()).toContain('Photo new');
   await reply(pending('/api/posts/new'), { error: 'Photo unavailable' }, 503);
+  expect(visibleText()).not.toContain('Photo new');
   await click('Retry');
   expect(visibleText()).toContain('Loading photo…');
   expect(visibleText()).not.toContain('Photo unavailable');
@@ -1654,10 +1659,14 @@ it('removes a deleted feed post and rereads every loaded page', async () => {
   await reply(pending('/api/posts/mine'), { ok: true });
   expect(visibleText()).not.toContain('Photo mine');
   expect(visibleText()).toContain('Photo second');
-  await reply(pending('/api/posts?'), { items: [], next: 'b' });
-  await reply(pending('/api/posts?cursor=b'), {
-    items: [post('second')],
-    next: null,
+  // Both loaded pages are reread as one chained request.
+  const reread = pending('/api/posts?');
+  expect(reread.path).toBe('/api/posts?pages=2');
+  await reply(reread, {
+    pages: [
+      { items: [], next: 'b' },
+      { items: [post('second')], next: null },
+    ],
   });
   expect(renderer.root.findAllByType('article')).toHaveLength(1);
 });
@@ -2322,15 +2331,29 @@ it.each([
     expect(back.props.href).toBe(route);
     expect(back.children.join(' ')).toContain(`Back to ${label.toLowerCase()}`);
     await go(back.props.href);
-    await loadProfile();
-    // Returning rereads both loaded pages as one fresh cursor chain.
-    expect(cursor(pending(path))).toBe('');
-    expect(visibleText()).not.toContain('Photo second');
-    await reply(pending(path), { items: [item('first')], next: 'older' });
-    expect(cursor(pending(path))).toBe('older');
-    await reply(pending(path), { items: [item('second')], next: null });
+    // Returning shows the remembered pages at once while it rereads both as
+    // one fresh cursor chain in a single request.
     expect(renderer.root.findAllByProps({ href: '#post/second' })).toHaveLength(
       1,
+    );
+    expect(visibleText()).not.toContain('Loading posts…');
+    await loadProfile();
+    const reread = pending(path);
+    expect(cursor(reread)).toBe('');
+    expect(
+      new URL(reread.path, location.origin).searchParams.get('pages'),
+    ).toBe('2');
+    await reply(reread, {
+      pages: [
+        { items: [item('first')], next: 'older' },
+        { items: [item('third')], next: null },
+      ],
+    });
+    expect(renderer.root.findAllByProps({ href: '#post/third' })).toHaveLength(
+      1,
+    );
+    expect(renderer.root.findAllByProps({ href: '#post/second' })).toHaveLength(
+      0,
     );
   },
 );
@@ -2373,18 +2396,23 @@ it('appends older Activity as it scrolls and reloads the loaded pages after a po
     next: null,
   });
   await go('#notifications');
-  // Returning rereads both pages as one fresh cursor chain.
-  expect(cursor(pending('/api/notifications?'))).toBe('');
+  // Returning shows the remembered pages while it rereads both as one fresh
+  // cursor chain in a single request.
+  expect(renderer.root.findAllByProps({ href: '#post/second' })).toHaveLength(
+    1,
+  );
+  const reread = pending('/api/notifications?');
+  expect(cursor(reread)).toBe('');
+  expect(new URL(reread.path, location.origin).searchParams.get('pages')).toBe(
+    '2',
+  );
   expect(visibleText()).not.toContain('Loading older activity');
-  await reply(pending('/api/notifications?'), {
-    items: [item('first', 2)],
-    next: 'older',
-  });
-  expect(cursor(pending('/api/notifications?'))).toBe('older');
   // A row that moved onto an earlier page is shown once.
-  await reply(pending('/api/notifications?'), {
-    items: [item('first', 2), item('second', 1)],
-    next: null,
+  await reply(reread, {
+    pages: [
+      { items: [item('first', 2)], next: 'older' },
+      { items: [item('first', 2), item('second', 1)], next: null },
+    ],
   });
   expect(renderer.root.findAllByProps({ href: '#post/first' })).toHaveLength(1);
   expect(renderer.root.findAllByProps({ href: '#post/second' })).toHaveLength(
@@ -2429,7 +2457,8 @@ it('supports direct post links, safe back navigation, unavailable posts, and ret
   expect(back.props.href).toBe('#post/direct');
   expect(back.children.join(' ')).toContain('Back to post');
   await go(back.props.href);
-  expect(visibleText()).toContain('Loading photo…');
+  // The remembered post shows while it is reread.
+  expect(visibleText()).toContain('Photo direct');
   expect(pending('/api/posts/direct')).toBeDefined();
 });
 
@@ -2680,13 +2709,24 @@ it.each(['following', 'followers'] as const)(
     const back = renderer.root.findByProps({ className: 'back-control' });
     expect(back.props.href).toBe(`#profile/bob/${kind}`);
     await go(back.props.href);
-    await reply(pending('/api/people/bob'), { profile });
+    // The remembered profile and rows show while both are reread; the list
+    // asks before the profile, so match the profile read exactly.
+    expect(visibleText()).toContain('dave');
+    await reply(
+      requests.find(
+        (item) => item.path === '/api/people/bob' && !item.settled,
+      )!,
+      { profile },
+    );
     expect(
       renderer.root.findByProps({ role: 'tabpanel' }).props['data-tab'],
     ).toBe(kind);
-    // Returning rereads both loaded pages, starting from the first.
+    // Returning rereads both loaded pages as one chained request; a list
+    // that is no longer visible clears its remembered rows.
+    const reread = pending(path);
+    expect(reread.path).toBe(`${path}&pages=2`);
     await reply(
-      pending(path),
+      reread,
       { error: 'Follow this account to view its connections.' },
       404,
     );
@@ -3307,7 +3347,7 @@ it('rebuilds Find from fresh reads with its previous shuffle and loaded depth', 
   expect(visibleText()).not.toContain('bob');
 });
 
-it('remembers open comments and how many pages were shown without restoring old comment content', async () => {
+it('remembers open comments and their pages, rereads them in one request, and drops them when the post is gone', async () => {
   const tree = (show: boolean) =>
     createElement(CommentHistoryProvider, {
       children: show
@@ -3334,11 +3374,12 @@ it('remembers open comments and how many pages were shown without restoring old 
   expect(visibleText()).not.toContain('Show more comments');
   await act(async () => renderer.update(tree(false)));
   await act(async () => renderer.update(tree(true)));
-  // Both pages are reread fresh, from the first.
+  // Both pages are reread fresh, from the first, in one request, while the
+  // remembered thread shows.
   expect(pending('/api/interactions/one/comments?').path).toBe(
-    '/api/interactions/one/comments?after=',
+    '/api/interactions/one/comments?after=&pages=2',
   );
-  expect(visibleText()).toContain('Loading comments');
+  expect(visibleText()).not.toContain('Loading comments');
   await reply(
     pending('/api/interactions/one/comments?'),
     { error: 'Post not available' },

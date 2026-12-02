@@ -3,7 +3,13 @@ import { createPortal } from 'react-dom';
 import { useApiResource } from '../../api/useApiResource';
 import { ScreenBoundary } from '../../ui/ScreenBoundary';
 import { ViewerProvider } from '../../ui/Viewer';
-import { eventHref, profileHref, useRoute } from '../../navigation';
+import {
+  currentRoute,
+  eventHref,
+  profileHref,
+  useRoute,
+} from '../../navigation';
+import { prefetchRoute, watchLinkPresses } from './prefetch';
 import { BackControl } from '../../navigation/BackControl';
 import { PageHistoryProvider } from '../../navigation/PageHistory';
 import { DeleteAccount } from '../account';
@@ -107,6 +113,17 @@ function MemberPages({
   }, [ready]);
   const notifications = useNotificationCount(active);
   const deviceSetup = useDeviceSetup(initialDeviceSetup, ready);
+  // Start a destination's reads when a finger lands on its link.
+  const ownHandle = profile?.handle ?? '';
+  useEffect(
+    () =>
+      ready
+        ? watchLinkPresses(currentRoute, (route) =>
+            prefetchRoute(route, ownHandle),
+          )
+        : undefined,
+    [ready, ownHandle],
+  );
   // The device-setup row counts once per step until seen on this device.
   const unreadCount =
     notifications.count === null

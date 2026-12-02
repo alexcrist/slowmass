@@ -111,7 +111,9 @@ export function EventPreview({
             onError={() => setFailed(true)}
           />
         ) : (
-          <p role="status">Loading event photo…</p>
+          <p role="status" className="loading-status">
+            Loading event photo…
+          </p>
         )}
       </EventPreviewSummary>
     </>

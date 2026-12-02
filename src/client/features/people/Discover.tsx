@@ -9,7 +9,11 @@ import { useApiResource } from '../../api/useApiResource';
 import { PersonLink } from '../../navigation/PersonLink';
 type Relationship = 'none' | 'pending' | 'accepted';
 type Page = {
-  items: { handle: string; relationship: Relationship }[];
+  items: {
+    handle: string;
+    avatar?: string | null;
+    relationship: Relationship;
+  }[];
   next: string | null;
 };
 type FindHistory = {
@@ -131,7 +135,7 @@ function Directory({ query }: { query: string }) {
       <ul className="people-list discover-list">
         {people.map((person) => (
           <li key={person.handle}>
-            <PersonLink handle={person.handle}>
+            <PersonLink handle={person.handle} avatar={person.avatar}>
               <FollowStatus relationship={person.relationship} />
             </PersonLink>
           </li>

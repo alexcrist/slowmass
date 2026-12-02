@@ -24,7 +24,13 @@ export class ScreenBoundary extends Component<
         </div>
       );
     return (
-      <Suspense fallback={<p role="status">Loading screen…</p>}>
+      <Suspense
+        fallback={
+          <p role="status" className="loading-status">
+            Loading screen…
+          </p>
+        }
+      >
         {this.props.children}
       </Suspense>
     );

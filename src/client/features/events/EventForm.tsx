@@ -132,7 +132,12 @@ export function EditEvent({
         <button onClick={reload}>Retry</button>
       </div>
     );
-  if (!data) return <p role="status">Loading event…</p>;
+  if (!data)
+    return (
+      <p role="status" className="loading-status">
+        Loading event…
+      </p>
+    );
   if (!data.event.viewer.isHost || data.event.cancelled)
     return <p>Only hosts can edit an event that hasn’t been cancelled.</p>;
   return (

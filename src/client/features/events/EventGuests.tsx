@@ -7,8 +7,14 @@ import { useScrollPages } from '../../navigation/useScrollPages';
 import { Dialog } from '../../ui/Dialog';
 import { PersonPhoto } from './EventSummary';
 import { answerEmoji, answers, type Answer, type EventView } from './types';
+import { avatarSrc } from '../../ui/avatar';
 
-type Guest = { handle: string; displayName: string; hasAvatar: boolean };
+type Guest = {
+  handle: string;
+  displayName: string;
+  hasAvatar: boolean;
+  avatar?: string | null;
+};
 
 // Members without a profile photo have no profile page to open.
 export function GuestName({
@@ -26,10 +32,12 @@ export function GuestName({
     <strong>{guest.displayName}</strong>
   );
 }
-export function guestPhoto(guest: Guest) {
-  return guest.hasAvatar
-    ? `/media/avatar/${encodeURIComponent(guest.handle)}`
-    : null;
+export function guestPhoto(guest: {
+  handle: string;
+  hasAvatar: boolean;
+  avatar?: string | null;
+}) {
+  return guest.hasAvatar ? avatarSrc(guest.handle, guest.avatar) : null;
 }
 
 export function EventGuests({
@@ -119,15 +127,11 @@ export function GuestPreview({
       </p>
       {preview.total > 0 && (
         <ul className="event-guest-row" ref={row} aria-label="Guest preview">
-          {visible.map(({ initial, avatarHandle }, index) => (
+          {visible.map(({ initial, avatarHandle, avatar }, index) => (
             <li key={index}>
               <PersonPhoto
                 name={initial}
-                src={
-                  avatarHandle
-                    ? `/media/avatar/${encodeURIComponent(avatarHandle)}`
-                    : null
-                }
+                src={avatarHandle ? avatarSrc(avatarHandle, avatar) : null}
               />
             </li>
           ))}
@@ -158,9 +162,16 @@ function GuestRow({
   const { data, error, loading, reload } = useApiResource<{
     items: Guest[];
     next: string | null;
-  }>(`/api/events/${id}/guests?status=${answer.value}`);
+  }>(`/api/events/${id}/guests?status=${answer.value}`, undefined, {
+    remember: true,
+  });
   const { row, rowSize } = useGuestRowSize(Boolean(data && !error));
-  if (loading && !data) return <p role="status">Loading guests…</p>;
+  if (loading && !data)
+    return (
+      <p role="status" className="loading-status">
+        Loading guests…
+      </p>
+    );
   if (error)
     return (
       <div>
@@ -222,6 +233,8 @@ function MaybeBubbles({
 }) {
   const { data, error, reload } = useApiResource<{ items: Guest[] }>(
     `/api/events/${id}/guests?status=maybe`,
+    undefined,
+    { remember: true },
   );
   if (error)
     return (
@@ -322,7 +335,11 @@ function GuestPanel({
   const { items, loading } = pages;
   return (
     <>
-      {loading && !items && <p role="status">Loading guests…</p>}
+      {loading && !items && (
+        <p role="status" className="loading-status">
+          Loading guests…
+        </p>
+      )}
       {!loading && items?.length === 0 && <p>No one yet.</p>}
       <ul className="event-guest-list">
         {items?.map((guest) => (

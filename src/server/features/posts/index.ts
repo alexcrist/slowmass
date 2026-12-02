@@ -1,6 +1,6 @@
 export { backfillThumbnail } from './thumbnails';
 import type { Env } from '../../env';
-import { PhotoError, processPhoto } from '../../photos';
+import { PhotoError, avatarVersionColumn, processPhoto } from '../../photos';
 import {
   readPhoto,
   photoReservation,
@@ -180,7 +180,7 @@ const countColumns = ` (SELECT COUNT(*) FROM post_like l JOIN membership lm ON l
  (SELECT COUNT(*) FROM comment c JOIN membership cm ON cm.user_id=c.user_id AND cm.status='active' WHERE c.post_id=p.id AND c.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=v.id AND target_id=c.user_id) OR (blocker_id=c.user_id AND target_id=v.id))) AS commentCount`;
 const columns = (
   includeCounts = true,
-) => `p.id,p.caption,p.alt_text AS altText,p.width,p.height,p.published_at AS publishedAt,p.state,p.object_key AS objectKey,p.thumbnail_key AS thumbnailKey,profile.handle,profile.display_name AS displayName,p.user_id AS ownerId,
+) => `p.id,p.caption,p.alt_text AS altText,p.width,p.height,p.published_at AS publishedAt,p.state,p.object_key AS objectKey,p.thumbnail_key AS thumbnailKey,profile.handle,profile.display_name AS displayName,${avatarVersionColumn('p.user_id')} AS avatar,p.user_id AS ownerId,
  ${includeCounts ? countColumns : '0 AS likeCount,0 AS liked,0 AS commentCount'}`;
 const joins = `CROSS JOIN viewer v JOIN profile ON profile.user_id=p.user_id JOIN membership m ON m.user_id=p.user_id LEFT JOIN follow f ON f.target_id=p.user_id AND f.follower_id=v.id`;
 const select = (includeCounts = true) =>
@@ -197,6 +197,7 @@ export type PostRow = {
   thumbnailKey: string | null;
   handle: string;
   displayName: string;
+  avatar: string | null;
   ownerId: string;
   likeCount: number;
   commentCount: number;

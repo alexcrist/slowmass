@@ -43,10 +43,10 @@ export function suggestedHandle(name: string) {
 export async function ownProfile(db: D1Database, id: string) {
   return db
     .prepare(
-      'SELECT handle, display_name AS displayName, bio, EXISTS(SELECT 1 FROM avatar WHERE avatar.user_id=profile.user_id) AS hasAvatar FROM profile WHERE user_id = ?',
+      'SELECT handle, display_name AS displayName, bio, EXISTS(SELECT 1 FROM avatar WHERE avatar.user_id=profile.user_id) AS hasAvatar, (SELECT substr(object_key,9,12) FROM avatar WHERE avatar.user_id=profile.user_id) AS avatar FROM profile WHERE user_id = ?',
     )
     .bind(id)
-    .first<ProfileInput & { hasAvatar: number }>();
+    .first<ProfileInput & { hasAvatar: number; avatar: string | null }>();
 }
 
 export async function saveProfile(
@@ -121,7 +121,7 @@ export async function findProfile(
 ) {
   const row = await db
     .prepare(
-      `SELECT p.user_id, p.handle, p.display_name AS displayName,
+      `SELECT p.user_id, p.handle, p.display_name AS displayName, substr(a.object_key,9,12) AS avatar,
     CASE WHEN p.user_id = ? OR f.status = 'accepted' THEN p.bio ELSE NULL END AS bio,
     CASE WHEN p.user_id = ? THEN 'self' ELSE COALESCE(f.status, 'none') END AS relationship
     FROM profile p JOIN avatar a ON a.user_id=p.user_id JOIN membership m ON m.user_id = p.user_id
@@ -136,6 +136,7 @@ export async function findProfile(
       user_id: string;
       handle: string;
       displayName: string;
+      avatar: string;
       bio: string | null;
       relationship: 'self' | 'none' | 'pending' | 'accepted';
     }>();
@@ -263,7 +264,7 @@ async function readConnections(
       : `JOIN follow f ON f.${incoming ? 'follower_id' : 'target_id'} = p.user_id AND f.${incoming ? 'target_id' : 'follower_id'} = owner.user_id AND f.status = '${kind === 'requests' ? 'pending' : 'accepted'}'`;
   const rows = await db
     .prepare(
-      `SELECT p.handle, p.display_name AS displayName FROM profile p JOIN avatar a ON a.user_id=p.user_id
+      `SELECT p.handle, p.display_name AS displayName, substr(a.object_key,9,12) AS avatar FROM profile p JOIN avatar a ON a.user_id=p.user_id
     JOIN membership owner ON owner.user_id = ? AND owner.status = 'active'
     JOIN membership viewer ON viewer.user_id = ? AND viewer.status = 'active'
     JOIN avatar owner_avatar ON owner_avatar.user_id = owner.user_id
@@ -277,7 +278,7 @@ async function readConnections(
     ORDER BY p.handle LIMIT 21`,
     )
     .bind(owner, viewer, after)
-    .all<{ handle: string; displayName: string }>();
+    .all<{ handle: string; displayName: string; avatar: string }>();
   return {
     items: rows.results.slice(0, 20),
     next: rows.results.length > 20 ? rows.results[19].handle : null,
@@ -319,7 +320,7 @@ export async function discoverPeople(
   const rows = await db
     .prepare(
       `WITH candidates AS (
-    SELECT * FROM (SELECT p.user_id,p.handle,p.display_name AS displayName,p.discovery_key AS key,
+    SELECT * FROM (SELECT p.user_id,p.handle,p.display_name AS displayName,substr(a.object_key,9,12) AS avatar,p.discovery_key AS key,
       0 AS phase
       FROM profile p JOIN avatar a ON a.user_id=p.user_id JOIN membership m ON m.user_id=p.user_id AND m.status='active'
       WHERE ?=0 AND p.discovery_key>=? AND p.discovery_key>? AND p.user_id!=?
@@ -327,7 +328,7 @@ export async function discoverPeople(
       AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=? AND target_id=p.user_id) OR (blocker_id=p.user_id AND target_id=?))
       ORDER BY p.discovery_key LIMIT 21)
     UNION ALL
-    SELECT * FROM (SELECT p.user_id,p.handle,p.display_name AS displayName,p.discovery_key AS key,
+    SELECT * FROM (SELECT p.user_id,p.handle,p.display_name AS displayName,substr(a.object_key,9,12) AS avatar,p.discovery_key AS key,
       1 AS phase
       FROM profile p JOIN avatar a ON a.user_id=p.user_id JOIN membership m ON m.user_id=p.user_id AND m.status='active'
       WHERE p.discovery_key<? AND p.discovery_key>? AND p.user_id!=?
@@ -335,7 +336,7 @@ export async function discoverPeople(
       AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=? AND target_id=p.user_id) OR (blocker_id=p.user_id AND target_id=?))
       ORDER BY p.discovery_key LIMIT 21)
     ), page AS (SELECT * FROM candidates ORDER BY phase,key LIMIT 21)
-    SELECT page.handle,page.displayName,page.key,page.phase,
+    SELECT page.handle,page.displayName,page.avatar,page.key,page.phase,
       COALESCE(f.status,'none') AS relationship
     FROM page LEFT JOIN follow f ON f.follower_id=? AND f.target_id=page.user_id
       AND EXISTS(SELECT 1 FROM avatar WHERE user_id=f.follower_id)
@@ -364,6 +365,7 @@ export async function discoverPeople(
     .all<{
       handle: string;
       displayName: string;
+      avatar: string;
       key: string;
       phase: number;
       relationship: 'none' | 'pending' | 'accepted';
@@ -371,9 +373,10 @@ export async function discoverPeople(
   const items = rows.results.slice(0, 20);
   const tail = items.at(-1);
   return {
-    items: items.map(({ handle, displayName, relationship }) => ({
+    items: items.map(({ handle, displayName, avatar, relationship }) => ({
       handle,
       displayName,
+      avatar,
       relationship,
     })),
     next: rows.results.length > 20 && tail ? `${tail.phase}:${tail.key}` : null,

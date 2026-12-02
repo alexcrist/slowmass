@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Env } from '../../env';
+import { chainResponse } from '../../pagination';
 import { memberGate, readAsMember } from '../../auth';
 import { authConfigured } from '../../auth/options';
 import { ownProfile, findProfile } from '../people';
@@ -24,21 +25,27 @@ export const posts = new Hono<{
 export const postMedia = new Hono<{ Bindings: Env }>();
 posts.use('*', memberGate(true));
 posts.get('/', async (c) => {
-  let cursor;
+  const handle = c.req.query('handle')?.toLowerCase() ?? null;
+  let pages;
+  // The pages are only returned once the profile is confirmed visible.
+  let owner;
   try {
-    cursor = parseCursor(c.req.query('cursor'));
+    [owner, pages] = await Promise.all([
+      handle ? findProfile(c.env.DB, c.get('userId'), handle) : null,
+      chainResponse(
+        c.req.query('pages'),
+        c.req.query('cursor') ?? '',
+        (cursor) =>
+          listPosts(c.env.DB, c.get('userId'), handle, parseCursor(cursor)),
+      ),
+    ]);
   } catch {
     return c.json({ error: 'Invalid page.' }, 400);
   }
-  const handle = c.req.query('handle')?.toLowerCase() ?? null;
-  // The page is only returned once the profile is confirmed visible.
-  const [owner, page] = await Promise.all([
-    handle ? findProfile(c.env.DB, c.get('userId'), handle) : null,
-    listPosts(c.env.DB, c.get('userId'), handle, cursor),
-  ]);
+  if (!pages) return c.json({ error: 'Invalid page.' }, 400);
   if (handle && (!owner || owner.bio === null))
     return c.json({ error: 'Profile not found.' }, 404);
-  return c.json(page);
+  return c.json(pages);
 });
 posts.post('/', bodyLimit({ maxSize: 12000 }), async (c) => {
   const draft = parseDraft(await c.req.json().catch(() => null));

@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { getActiveSession } from '../../auth';
 import { authConfigured } from '../../auth/options';
 import type { Env } from '../../env';
+import { chainResponse } from '../../pagination';
 import {
   actions,
   discoverPeople,
@@ -74,14 +75,10 @@ people.get('/connections', requireProfilePhoto, async (c) => {
     (after && !/^[a-z0-9_]{3,30}$/.test(after))
   )
     return c.json({ error: 'Invalid page.' }, 400);
-  return c.json(
-    await listConnections(
-      c.env.DB,
-      c.get('userId'),
-      kind as ConnectionKind,
-      after,
-    ),
+  const pages = await chainResponse(c.req.query('pages'), after, (after) =>
+    listConnections(c.env.DB, c.get('userId'), kind as ConnectionKind, after),
   );
+  return pages ? c.json(pages) : c.json({ error: 'Invalid page.' }, 400);
 });
 people.get('/discover', async (c) => {
   const query = (c.req.query('q') ?? '').trim().toLowerCase();
@@ -118,19 +115,30 @@ people.get('/:handle/connections', requireProfilePhoto, async (c) => {
     (after && !/^[a-z0-9_]{3,30}$/.test(after))
   )
     return c.json({ error: 'Invalid page.' }, 400);
-  const page = await listProfileConnections(
-    c.env.DB,
-    c.get('userId'),
-    c.req.param('handle').toLowerCase(),
-    kind,
+  let hidden = false;
+  const pages = await chainResponse(
+    c.req.query('pages'),
     after,
+    async (after) => {
+      const page = await listProfileConnections(
+        c.env.DB,
+        c.get('userId'),
+        c.req.param('handle').toLowerCase(),
+        kind,
+        after,
+      );
+      // Access is checked with every page; a hidden list ends the chain.
+      if (page) return page;
+      hidden = true;
+      return { items: [], next: null };
+    },
   );
-  if (!page)
+  if (hidden)
     return c.json(
       { error: 'Follow this account to view its connections.' },
       404,
     );
-  return c.json(page);
+  return pages ? c.json(pages) : c.json({ error: 'Invalid page.' }, 400);
 });
 people.get('/:handle', async (c) => {
   const profile = await findProfile(

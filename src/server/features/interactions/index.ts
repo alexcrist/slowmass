@@ -1,3 +1,4 @@
+import { avatarVersionColumn } from '../../photos';
 // Single-statement authorization prevents likes/comments racing with revocation.
 const activePostMembers = `
  JOIN membership owner ON owner.user_id=p.user_id AND owner.status='active'
@@ -59,14 +60,14 @@ export async function commentLikePage(
 ) {
   const rows = await db
     .prepare(
-      `SELECT p.handle FROM comment_like l
+      `SELECT p.handle,${avatarVersionColumn('l.user_id')} AS avatar FROM comment_like l
     JOIN profile p ON p.user_id=l.user_id JOIN membership m ON m.user_id=l.user_id AND m.status='active'
     WHERE l.comment_id IN (${readableComment}) AND p.handle>?
     AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=? AND target_id=l.user_id) OR (blocker_id=l.user_id AND target_id=?))
     ORDER BY p.handle LIMIT 21`,
     )
     .bind(actor, id, after, actor, actor)
-    .all<{ handle: string }>();
+    .all<{ handle: string; avatar: string | null }>();
   return {
     items: rows.results.slice(0, 20),
     next: rows.results.length > 20 ? rows.results[19].handle : null,
@@ -173,7 +174,7 @@ export async function commentPage(
     : [String(Number.MAX_SAFE_INTEGER), ''];
   const rows = await db
     .prepare(
-      `SELECT c.id,c.body,c.created_at AS createdAt,p.handle,p.display_name AS displayName,
+      `SELECT c.id,c.body,c.created_at AS createdAt,p.handle,p.display_name AS displayName,${avatarVersionColumn('c.user_id')} AS avatar,
  (c.user_id=? OR post.user_id=?) AS canDelete, ${commentLikeColumns}
  FROM comment c JOIN profile p ON p.user_id=c.user_id JOIN membership m ON m.user_id=c.user_id AND m.status='active'
  JOIN post ON post.id=c.post_id
@@ -203,6 +204,7 @@ export async function commentPage(
       body: string;
       handle: string;
       displayName: string;
+      avatar: string | null;
       canDelete: number;
       likeCount: number;
       liked: number;
@@ -222,14 +224,14 @@ export async function likePage(
 ) {
   const rows = await db
     .prepare(
-      `SELECT p.handle
+      `SELECT p.handle,${avatarVersionColumn('l.user_id')} AS avatar
     FROM post_like l JOIN profile p ON p.user_id=l.user_id JOIN membership m ON m.user_id=l.user_id AND m.status='active'
     WHERE l.post_id=? AND p.handle>? AND EXISTS(${writablePost})
     AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=? AND target_id=l.user_id) OR (blocker_id=l.user_id AND target_id=?))
     ORDER BY p.handle LIMIT 21`,
     )
     .bind(postId, after, actor, postId, actor, actor)
-    .all<{ handle: string }>();
+    .all<{ handle: string; avatar: string | null }>();
   return {
     items: rows.results.slice(0, 20),
     next: rows.results.length > 20 ? rows.results[19].handle : null,

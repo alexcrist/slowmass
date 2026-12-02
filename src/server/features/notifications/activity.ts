@@ -1,5 +1,6 @@
 import type { ActivityCategory } from '../../../shared/notification-categories';
 import { EVENT_OVER_AFTER } from '../../membership';
+import { avatarVersionColumn } from '../../photos';
 // The source index finds recent candidates without aggregating lifetime history.
 // Visibility remains authoritative at read time, including when a block hides
 // the newest like and the group's visible timestamp must move backwards.
@@ -105,6 +106,8 @@ export type Notification = {
   // Whether the recipient of a co-host invitation has accepted it.
   hosting: boolean;
   handle: string | null;
+  // The actor's avatar version, for a cacheable avatar URL.
+  avatar: string | null;
   // Event activity names people, since guests never choose a username.
   displayName: string | null;
   body: string | null;
@@ -185,6 +188,7 @@ export async function notificationPage(
     CASE WHEN e.kind='event_message' THEN (SELECT kind FROM event_message WHERE id=substr(e.event_key,15)) END AS messageKind,
     (e.kind='host_invite' AND EXISTS(SELECT 1 FROM event_host WHERE event_id=${eventId} AND user_id=e.recipient_id)) AS hosting,
     CASE WHEN e.kind!='likes' THEN (SELECT handle FROM profile WHERE user_id=e.actor_id) END AS handle,
+    CASE WHEN e.kind!='likes' THEN ${avatarVersionColumn('e.actor_id')} END AS avatar,
     CASE WHEN e.kind IN ('event_response','event_message','host_invite','host_accepted') THEN (SELECT display_name FROM profile WHERE user_id=e.actor_id) END AS displayName,
     CASE WHEN e.kind IN ('thread_comment','comment_like') THEN (SELECT body FROM comment WHERE id=${sourceComment})
       WHEN e.kind='comment' THEN (SELECT body FROM comment WHERE id=substr(e.event_key,9))

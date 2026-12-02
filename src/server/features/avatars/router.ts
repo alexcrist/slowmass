@@ -3,7 +3,7 @@ import type { Env } from '../../env';
 import { getActiveUser, readAsMember } from '../../auth';
 import { authConfigured } from '../../auth/options';
 import { ownProfile } from '../people';
-import { PhotoError, privatePhoto } from '../../photos';
+import { PhotoError, avatarVersionOf, privatePhoto } from '../../photos';
 import { saveAvatar, findAvatar } from './index';
 export const avatars = new Hono<{ Bindings: Env }>();
 export const avatarMedia = new Hono<{ Bindings: Env }>();
@@ -56,6 +56,7 @@ avatars.delete('/', async (c) => {
 avatarMedia.get('/:handle', async (c) => {
   const size = c.req.query('size');
   if (size !== undefined && size !== 'large') return c.notFound();
+  const version = c.req.query('v');
   if (!authConfigured(c.env)) return c.notFound();
   const read = await readAsMember(c.env, c.req.raw.headers, (viewer) =>
     findAvatar(c.env.DB, viewer, c.req.param('handle').toLowerCase()),
@@ -69,8 +70,12 @@ avatarMedia.get('/:handle', async (c) => {
       : avatar.object_key,
     c.executionCtx,
     c.req.raw,
-    // Replacement or a handle change reuses this URL, so check every use.
-    'revalidate',
+    // A URL naming the current version always means these bytes, so the
+    // device may keep it, like a post photo. Any other URL (no version, or
+    // an older one after a replacement) is checked on every use.
+    version !== undefined && version === avatarVersionOf(avatar.object_key)
+      ? 'immutable'
+      : 'revalidate',
   );
   return response ?? c.notFound();
 });

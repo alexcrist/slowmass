@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './index';
+import { forget, remember, remembered } from './memory';
 
-export function useApiResource<T>(path: string, initialData?: T) {
+// `remember` opts a read-only screen into showing what this session last read
+// at the same URL while its fresh read runs. Screens that seed edit forms
+// from the data must not opt in.
+export function useApiResource<T>(
+  path: string,
+  initialData?: T,
+  options?: { remember?: boolean },
+) {
+  const memoryKey = options?.remember ? `read:${path}` : null;
   // A fresh object identifies each read, including retries of the same URL.
   const [request, setRequest] = useState(() => ({ path, preserveData: false }));
   // A freshly authorized response from an earlier operation can seed this
@@ -62,8 +71,20 @@ export function useApiResource<T>(path: string, initialData?: T) {
       ? result
       : null;
   const loading = request.path !== path || result?.request !== request;
+  // Keep the latest confirmed result; a failed read forgets it, so a screen
+  // that is gone or no longer authorized never reappears from memory.
+  useEffect(() => {
+    if (!memoryKey || !result || result.request.path !== path) return;
+    if (result.error) forget(memoryKey);
+    else if (result.data !== null) remember(memoryKey, result.data);
+  }, [memoryKey, path, result]);
   return {
-    data: current?.data ?? null,
+    // While loading with nothing current, show what this session last read.
+    data: current
+      ? current.data
+      : memoryKey && loading
+        ? (remembered<T>(memoryKey) ?? null)
+        : null,
     error: loading ? '' : (current?.error ?? ''),
     loading,
     reload: () => setRequest({ path, preserveData: false }),

@@ -313,6 +313,33 @@ it('keeps drafts private and deletes posts immediately with durable cleanup', as
   );
   expect(await bucket.get('posts/published.webp')).toBeNull();
 });
+it('reads a bounded chain of feed pages in one request, matching page-by-page reads', async () => {
+  for (let i = 0; i < 30; i++)
+    await seed(`chain-${String(i).padStart(2, '0')}`, 'bob', 1000 + i);
+  const first = await feed();
+  const second = await feed(first.next!);
+  const third = await feed(second.next!);
+  const chain = (await (
+    await runtime.request('alice', '/api/posts?pages=5')
+  ).json()) as { pages: Feed[] };
+  // The chain ends early at the last page.
+  expect(chain.pages).toEqual([first, second, third]);
+  const rest = (await (
+    await runtime.request(
+      'alice',
+      `/api/posts?pages=2&cursor=${encodeURIComponent(first.next!)}`,
+    )
+  ).json()) as { pages: Feed[] };
+  expect(rest.pages).toEqual([second, third]);
+  for (const pages of ['0', '6', '12', 'x', ''])
+    expect(
+      (await runtime.request('alice', `/api/posts?pages=${pages}`)).status,
+    ).toBe(400);
+  // A profile chain still requires access to the profile.
+  expect(
+    (await runtime.request('carol', '/api/posts?handle=alice&pages=2')).status,
+  ).toBe(404);
+});
 it('rejects malformed cursors without broadening access', async () => {
   expect((await runtime.request('alice', '/api/posts?cursor=bad')).status).toBe(
     400,

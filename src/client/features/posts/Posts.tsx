@@ -4,6 +4,7 @@ import { postHref, profileHref } from '../../navigation';
 import { usePageHistory } from '../../navigation/PageHistory';
 import { ScrollPagesEnd } from '../../navigation/ScrollPagesEnd';
 import { useScrollPages } from '../../navigation/useScrollPages';
+import { postListPath, postPath } from './paths';
 import { Interactions } from '../interactions';
 import { useSeenActivity } from '../notifications';
 import { useApiResource } from '../../api/useApiResource';
@@ -20,6 +21,7 @@ type Post = {
   publishedAt: number;
   handle: string;
   displayName: string;
+  avatar?: string | null;
   isOwner: boolean;
   mediaUrl: string;
   thumbnailUrl: string;
@@ -39,19 +41,18 @@ export function PostList({
 }) {
   const pages = useScrollPages({
     history: usePageHistory(handle ? `posts:profile:${handle}` : 'posts:feed'),
-    path: (cursor) => {
-      const params = new URLSearchParams();
-      if (handle) params.set('handle', handle);
-      if (cursor) params.set('cursor', cursor);
-      return `/api/posts?${params}`;
-    },
+    path: (cursor) => postListPath(handle ?? null, cursor),
     identify,
   });
   const { items, loading, complete, update } = pages;
   if (pending) return null;
   return (
     <>
-      {loading && !items && <p role="status">Loading posts…</p>}
+      {loading && !items && (
+        <p role="status" className="loading-status">
+          Loading posts…
+        </p>
+      )}
       {!loading && items?.length === 0 && (
         <p>
           {handle
@@ -154,7 +155,7 @@ function PostCard({
   return (
     <article className="post" data-focused={focused || undefined}>
       <header>
-        <PersonLink handle={post.handle} />
+        <PersonLink handle={post.handle} avatar={post.avatar} />
         <RelativeTime timestamp={post.publishedAt} />
         {post.isOwner && (
           <PostActions
@@ -209,7 +210,9 @@ function PostCard({
 export function PostDetail({ id }: { id: string }) {
   const [deleted, setDeleted] = useState(false);
   const { data, error, reload } = useApiResource<{ post: Post }>(
-    `/api/posts/${encodeURIComponent(id)}`,
+    postPath(id),
+    undefined,
+    { remember: true },
   );
   const post = data?.post;
   return deleted ? (
@@ -227,6 +230,8 @@ export function PostDetail({ id }: { id: string }) {
       onDelete={() => setDeleted(true)}
     />
   ) : (
-    <p role="status">Loading photo…</p>
+    <p role="status" className="loading-status">
+      Loading photo…
+    </p>
   );
 }

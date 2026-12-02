@@ -20,12 +20,14 @@ import { Dialog } from '../../ui/Dialog';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Composer } from '../../ui/Composer';
 import { RelativeTime } from '../../ui/RelativeTime';
+import { avatarSrc } from '../../ui/avatar';
 type Counts = { likeCount: number; commentCount: number; liked: number };
 type Comment = {
   id: string;
   body: string;
   createdAt: number;
   handle: string;
+  avatar?: string | null;
   displayName: string;
   canDelete: number;
   likeCount: number;
@@ -241,7 +243,11 @@ function Comments({
   }
   return (
     <div className="comments" ref={comments}>
-      {loading && !items && <p role="status">Loading comments…</p>}
+      {loading && !items && (
+        <p role="status" className="loading-status">
+          Loading comments…
+        </p>
+      )}
       <ul className="comment-list">
         {items?.map((comment) => (
           <CommentRow
@@ -365,7 +371,7 @@ function CommentRow({
         aria-label={`View ${comment.handle}'s profile`}
       >
         <img
-          src={`/media/avatar/${encodeURIComponent(comment.handle)}`}
+          src={avatarSrc(comment.handle, comment.avatar)}
           width={32}
           height={32}
           alt=""
@@ -441,7 +447,10 @@ function CommentRow({
     </li>
   );
 }
-type LikesPage = { items: { handle: string }[]; next: string | null };
+type LikesPage = {
+  items: { handle: string; avatar?: string | null }[];
+  next: string | null;
+};
 function Likes({ path, onClose }: { path: string; onClose: () => void }) {
   const [earlier, setEarlier] = useState<LikesPage['items']>([]),
     [after, setAfter] = useState(''),
@@ -492,7 +501,11 @@ function Likes({ path, onClose }: { path: string; onClose: () => void }) {
         ))}
       </ul>
       <div ref={setSentinel} aria-hidden="true" />
-      {loading && <p role="status">Loading likes…</p>}
+      {loading && (
+        <p role="status" className="loading-status">
+          Loading likes…
+        </p>
+      )}
       {error && (
         <div>
           <p role="alert">{error}</p>

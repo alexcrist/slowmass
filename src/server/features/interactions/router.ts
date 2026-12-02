@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Env } from '../../env';
+import { chainResponse } from '../../pagination';
 import { memberGate } from '../../auth';
 import { findPost } from '../posts';
 import {
@@ -59,13 +60,16 @@ interactions.get('/:postId/comments', async (c) => {
       !Number.isSafeInteger(Number(after.split(':')[0])))
   )
     return c.json({ error: 'Invalid page.' }, 400);
-  const [post, page] = await Promise.all([
+  const [post, pages] = await Promise.all([
     findPost(c.env.DB, actor, id, false),
-    commentPage(c.env.DB, actor, id, after),
+    chainResponse(c.req.query('pages'), after, (after) =>
+      commentPage(c.env.DB, actor, id, after),
+    ),
   ]);
+  if (!pages) return c.json({ error: 'Invalid page.' }, 400);
   if (!post || post.state !== 'published')
     return c.json({ error: 'Post not found.' }, 404);
-  return c.json(page);
+  return c.json(pages);
 });
 interactions.post('/:postId/comments', async (c) => {
   const data: unknown = await c.req.json().catch(() => null);

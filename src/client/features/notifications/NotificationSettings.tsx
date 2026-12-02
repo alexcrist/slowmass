@@ -143,7 +143,9 @@ export function NotificationSettings() {
         ) : data ? (
           <Choices preferences={data.preferences} />
         ) : (
-          <p role="status">Loading notification settings…</p>
+          <p role="status" className="loading-status">
+            Loading notification settings…
+          </p>
         )}
       </section>
     </div>

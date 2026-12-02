@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EventTheme } from './EventTheme';
 import { api, jsonRequest } from '../../api';
 import { useApiResource } from '../../api/useApiResource';
+import { eventPath } from './paths';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { OverflowMenu } from '../../ui/OverflowMenu';
 import { EventAnswers, EventSummary } from './EventSummary';
@@ -134,10 +135,9 @@ export function EventPage({
 }) {
   const { data, error, loading, reload, refresh } = useApiResource<{
     event: EventView;
-  }>(
-    `/api/events/${encodeURIComponent(id)}`,
-    initialEvent ? { event: initialEvent } : undefined,
-  );
+  }>(eventPath(id), initialEvent ? { event: initialEvent } : undefined, {
+    remember: true,
+  });
   const [busy, setBusy] = useState(false);
   const [burst, setBurst] = useState(0);
   function celebrateGoing() {
@@ -239,7 +239,12 @@ export function EventPage({
         <button onClick={reload}>Retry</button>
       </div>
     );
-  if (!event) return loading ? <p role="status">Loading event…</p> : null;
+  if (!event)
+    return loading ? (
+      <p role="status" className="loading-status">
+        Loading event…
+      </p>
+    ) : null;
   const open = !event.cancelled && !event.over;
   const managing = event.viewer.isHost && !event.cancelled;
   const deleting = event.viewer.isCreator;

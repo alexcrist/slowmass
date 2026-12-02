@@ -4,6 +4,7 @@ import { useApiResource } from '../../api/useApiResource';
 import { profileHref } from '../../navigation';
 import { PostList } from '../posts';
 import { Connections } from './Connections';
+import { profilePath } from './paths';
 import { ProfilePhoto } from '../avatars';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { SettingsIcon } from '../../navigation/SettingsIcon';
@@ -14,6 +15,7 @@ import { useOpenedActivity } from '../notifications';
 type VisibleProfile = {
   handle: string;
   displayName: string;
+  avatar?: string | null;
   bio: string | null;
   relationship: 'self' | 'none' | 'pending' | 'accepted';
 };
@@ -39,7 +41,9 @@ export function ProfilePage({
     reload,
     refresh,
   } = useApiResource<{ profile: VisibleProfile }>(
-    `/api/people/${encodeURIComponent(handle)}`,
+    profilePath(handle),
+    undefined,
+    { remember: true },
   );
   const profile = data?.profile;
   // Opening someone's profile reads that they followed you or joined.
@@ -73,7 +77,9 @@ export function ProfilePage({
           <button onClick={reload}>Retry</button>
         </>
       ) : (
-        <p role="status">Loading profile…</p>
+        <p role="status" className="loading-status">
+          Loading profile…
+        </p>
       )}
     </>
   );
@@ -89,7 +95,11 @@ export function ProfilePage({
           >
             <div className="profile-header-row">
               <div className="profile-identity">
-                <ProfilePhoto key={profile.handle} handle={profile.handle} />
+                <ProfilePhoto
+                  key={profile.handle}
+                  handle={profile.handle}
+                  avatar={profile.avatar}
+                />
                 <div>
                   <h2>{profile.handle}</h2>
                   <p>{profile.displayName}</p>

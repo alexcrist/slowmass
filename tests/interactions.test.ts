@@ -448,12 +448,18 @@ it('likes comments idempotently with private counts and a paginated likers list'
     liked: 1,
   });
   expect(await (await runtime.request('bob', `${path}/likes`)).json()).toEqual({
-    items: [{ handle: 'alice' }, { handle: 'bob' }],
+    items: [
+      { handle: 'alice', avatar: expect.any(String) },
+      { handle: 'bob', avatar: expect.any(String) },
+    ],
     next: null,
   });
   expect(
     await (await runtime.request('bob', `${path}/likes?after=alice`)).json(),
-  ).toEqual({ items: [{ handle: 'bob' }], next: null });
+  ).toEqual({
+    items: [{ handle: 'bob', avatar: expect.any(String) }],
+    next: null,
+  });
   expect(
     (await runtime.request('alice', `${path}/likes?after=invalid!`)).status,
   ).toBe(400);

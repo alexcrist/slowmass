@@ -185,7 +185,12 @@ it('notifies both invitation participants once photo setup completes, without re
   await runtime.db
     .prepare("UPDATE avatar SET object_key='replacement' WHERE user_id='bob'")
     .run();
-  expect((await page()).items).toEqual([{ ...alice[0], unread: false }]);
+  // Neither change replays the notice; the new photo only gets a new address.
+  const replaced = (await page()).items;
+  expect(replaced).toEqual([
+    { ...alice[0], unread: false, avatar: expect.any(String) },
+  ]);
+  expect(replaced[0].avatar).not.toBe(alice[0].avatar);
   expect((await page('bob')).items).toEqual(bob);
   await runtime.request('bob', '/api/people/alice/unfollow', 'POST');
   await runtime.request('bob', '/api/people/self', 'PUT', {

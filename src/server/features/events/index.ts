@@ -9,7 +9,7 @@ export {
   originalAppearance,
   parseAppearance,
 } from '../../../shared/event-appearance';
-import { PhotoError, processPhoto } from '../../photos';
+import { PhotoError, avatarVersionColumn, processPhoto } from '../../photos';
 import {
   readPhoto,
   releaseStorage,
@@ -329,6 +329,7 @@ type Host = {
   handle: string;
   displayName: string;
   hasAvatar: boolean;
+  avatar: string | null;
   // The creator always stays a host; other hosts can be removed or leave.
   isCreator: boolean;
   isViewer: boolean;
@@ -339,6 +340,7 @@ async function hosts(db: D1Database, id: string, viewer: string) {
     .prepare(
       `WITH viewer AS (SELECT ? AS id) SELECT p.handle,p.display_name AS displayName,
       EXISTS(SELECT 1 FROM avatar a WHERE a.user_id=h.user_id) AS hasAvatar,
+      ${avatarVersionColumn('h.user_id')} AS avatar,
       h.user_id=(SELECT creator_id FROM event WHERE id=h.event_id) AS isCreator,
       h.user_id=viewer.id AS isViewer
       FROM event_host h CROSS JOIN viewer JOIN profile p ON p.user_id=h.user_id
@@ -359,12 +361,13 @@ type HostMember = {
   id: string;
   handle: string;
   displayName: string;
+  avatar: string;
   hasAvatar: true;
 };
 async function pendingHosts(db: D1Database, id: string, viewer: string) {
   const rows = await db
     .prepare(
-      `WITH viewer AS (SELECT ? AS id) SELECT p.user_id AS id,p.handle,p.display_name AS displayName
+      `WITH viewer AS (SELECT ? AS id) SELECT p.user_id AS id,p.handle,p.display_name AS displayName,substr(a.object_key,9,12) AS avatar
     FROM event e CROSS JOIN viewer JOIN event_host_member_invite i ON i.event_id=e.id
     JOIN profile p ON p.user_id=i.user_id JOIN avatar a ON a.user_id=i.user_id
     JOIN membership m ON m.user_id=i.user_id AND m.status='active'
@@ -390,7 +393,7 @@ export async function hostCandidates(
       `WITH viewer AS (SELECT ? AS id), connections AS (
       SELECT target_id AS id FROM follow CROSS JOIN viewer WHERE follower_id=viewer.id AND status='accepted'
       UNION SELECT follower_id FROM follow CROSS JOIN viewer WHERE target_id=viewer.id AND status='accepted'
-    ) SELECT p.user_id AS id,p.handle,p.display_name AS displayName
+    ) SELECT p.user_id AS id,p.handle,p.display_name AS displayName,substr(a.object_key,9,12) AS avatar
     FROM connections c JOIN profile p ON p.user_id=c.id JOIN avatar a ON a.user_id=c.id
     JOIN membership m ON m.user_id=c.id AND m.status='active' CROSS JOIN viewer
     JOIN event e ON e.id=? WHERE ${hostOf} AND e.cancelled_at IS NULL AND ${overAt}>?
@@ -514,19 +517,26 @@ async function previewGuests(db: D1Database, viewer: string, id: string) {
     .prepare(
       `WITH viewer AS (SELECT ? AS id)
      SELECT COUNT(*) OVER () AS total, substr(trim(rp.display_name),1,1) AS initial,
-       CASE WHEN EXISTS(SELECT 1 FROM avatar WHERE user_id=r.user_id) THEN rp.handle END AS avatarHandle
+       CASE WHEN EXISTS(SELECT 1 FROM avatar WHERE user_id=r.user_id) THEN rp.handle END AS avatarHandle,
+       ${avatarVersionColumn('r.user_id')} AS avatar
      FROM event e CROSS JOIN viewer JOIN event_response r ON r.event_id=e.id ${visibleResponder}
      WHERE e.id=? AND ${viewing} AND r.status IN ('going','maybe')
        AND NOT ${blocked('viewer.id', 'r.user_id')}
      ORDER BY r.status,r.updated_at DESC,r.user_id DESC LIMIT 12`,
     )
     .bind(viewer, id)
-    .all<{ total: number; initial: string; avatarHandle: string | null }>();
+    .all<{
+      total: number;
+      initial: string;
+      avatarHandle: string | null;
+      avatar: string | null;
+    }>();
   return {
     total: results[0]?.total ?? 0,
-    portraits: results.map(({ initial, avatarHandle }) => ({
+    portraits: results.map(({ initial, avatarHandle, avatar }) => ({
       initial,
       avatarHandle,
+      avatar,
     })),
   };
 }
@@ -819,9 +829,11 @@ type Person = {
   handle: string;
   displayName: string;
   hasAvatar: boolean;
+  avatar: string | null;
 };
 const person = (user: string) => `rp.handle,rp.display_name AS displayName,
- EXISTS(SELECT 1 FROM avatar WHERE user_id=${user}) AS hasAvatar`;
+ EXISTS(SELECT 1 FROM avatar WHERE user_id=${user}) AS hasAvatar,
+ ${avatarVersionColumn(user)} AS avatar`;
 type Cursor = { time: number; key: string };
 export function parseCursor(value: string | undefined): Cursor | null {
   if (!value) return null;

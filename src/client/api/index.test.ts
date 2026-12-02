@@ -1,9 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, ApiError, onUnauthorized } from './index';
+import { api, ApiError, onUnauthorized, prefetch } from './index';
+import { forget, remember, remembered } from './memory';
 import { separateReads } from './reads';
 
 afterEach(() => {
   separateReads();
+  forget();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -223,4 +225,73 @@ it('ignores aborted and old-session failures after a new session subscribes', as
   } finally {
     unsubscribeNew();
   }
+});
+
+it('hands a prefetched read to the first identical GET once, and mutations drop it', async () => {
+  const fetch = vi.fn(async () => Response.json({ items: ['fresh'] }));
+  vi.stubGlobal('fetch', fetch);
+  prefetch('/api/posts?');
+  prefetch('/api/posts?');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(await api('/api/posts?')).toEqual({ items: ['fresh'] });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  // Taken over once: the next read goes to the network.
+  await api('/api/posts?');
+  expect(fetch).toHaveBeenCalledTimes(2);
+  prefetch('/api/posts/one');
+  await api('/api/posts/one/like', { method: 'POST' });
+  await api('/api/posts/one');
+  // POST, then a fresh GET rather than the prefetched one.
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it('lets a prefetched read lapse after a few seconds', async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn(async () => Response.json({}));
+  vi.stubGlobal('fetch', fetch);
+  prefetch('/api/events?when=upcoming');
+  await vi.advanceTimersByTimeAsync(5000);
+  await api('/api/events?when=upcoming');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('forgets remembered screens at session boundaries and after changes that remove content', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ ok: true })),
+  );
+  remember('list:/api/posts?', ['page']);
+  await api('/api/posts/one/like', { method: 'POST' });
+  // Likes only change counts; the remembered feed stays.
+  expect(remembered('list:/api/posts?')).toEqual(['page']);
+  for (const [method, path] of [
+    ['DELETE', '/api/posts/one'],
+    ['POST', '/api/people/bob/block'],
+    ['PUT', '/api/people/self'],
+    ['PUT', '/api/avatar'],
+    ['POST', '/api/events/e1/cancel'],
+  ]) {
+    remember('list:/api/posts?', ['page']);
+    await api(path, { method });
+    expect(remembered('list:/api/posts?')).toBeUndefined();
+  }
+  remember('list:/api/posts?', ['page']);
+  const stop = onUnauthorized(() => {});
+  expect(remembered('list:/api/posts?')).toBeUndefined();
+  remember('list:/api/posts?', ['page']);
+  stop();
+  expect(remembered('list:/api/posts?')).toBeUndefined();
+});
+
+it('keeps a bounded number of remembered screens, dropping the oldest', () => {
+  forget();
+  for (let i = 0; i < 45; i++) remember(`read:/api/posts/${i}`, i);
+  expect(remembered('read:/api/posts/0')).toBeUndefined();
+  expect(remembered('read:/api/posts/4')).toBeUndefined();
+  expect(remembered('read:/api/posts/5')).toBe(5);
+  // Reading again does not reorder; remembering again makes it newest.
+  remember('read:/api/posts/5', 'again');
+  remember('read:/api/posts/45', 45);
+  expect(remembered('read:/api/posts/5')).toBe('again');
+  expect(remembered('read:/api/posts/6')).toBeUndefined();
 });

@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Env } from '../../env';
+import { chainResponse } from '../../pagination';
 import { getActiveSession, readAsMember } from '../../auth';
 import { authConfigured } from '../../auth/options';
 import { PhotoError, privatePhoto } from '../../photos';
@@ -91,17 +92,17 @@ events.get('/', async (c) => {
   if (when !== 'upcoming' && when !== 'past')
     return c.json({ error: 'Invalid page.' }, 400);
   try {
-    return c.json(
-      await listEvents(
-        c.env.DB,
-        c.get('userId'),
-        when,
-        parseCursor(c.req.query('cursor')),
-      ),
+    const pages = await chainResponse(
+      c.req.query('pages'),
+      c.req.query('cursor') ?? '',
+      (cursor) =>
+        listEvents(c.env.DB, c.get('userId'), when, parseCursor(cursor)),
     );
+    if (pages) return c.json(pages);
   } catch {
-    return c.json({ error: 'Invalid page.' }, 400);
+    /* An invalid cursor. */
   }
+  return c.json({ error: 'Invalid page.' }, 400);
 });
 events.post('/', jsonLimit, async (c) => {
   const incomplete = requireComplete(c.get('complete'));
@@ -280,29 +281,42 @@ events.get('/:id/guests', async (c) => {
   const status = parseStatus(c.req.query('status'));
   if (!status) return c.json({ error: 'Invalid guest list.' }, 400);
   try {
-    const cursor = parseCursor(c.req.query('cursor'));
-    return c.json(
-      await listGuests(
-        c.env.DB,
-        c.get('userId'),
-        c.req.param('id'),
-        status,
-        cursor,
-      ),
+    const pages = await chainResponse(
+      c.req.query('pages'),
+      c.req.query('cursor') ?? '',
+      (cursor) =>
+        listGuests(
+          c.env.DB,
+          c.get('userId'),
+          c.req.param('id'),
+          status,
+          parseCursor(cursor),
+        ),
     );
+    if (pages) return c.json(pages);
   } catch {
-    return c.json({ error: 'Invalid page.' }, 400);
+    /* An invalid cursor. */
   }
+  return c.json({ error: 'Invalid page.' }, 400);
 });
 events.get('/:id/activity', async (c) => {
   try {
-    const cursor = parseCursor(c.req.query('cursor'));
-    return c.json(
-      await eventLog(c.env.DB, c.get('userId'), c.req.param('id'), cursor),
+    const pages = await chainResponse(
+      c.req.query('pages'),
+      c.req.query('cursor') ?? '',
+      (cursor) =>
+        eventLog(
+          c.env.DB,
+          c.get('userId'),
+          c.req.param('id'),
+          parseCursor(cursor),
+        ),
     );
+    if (pages) return c.json(pages);
   } catch {
-    return c.json({ error: 'Invalid page.' }, 400);
+    /* An invalid cursor. */
   }
+  return c.json({ error: 'Invalid page.' }, 400);
 });
 events.post('/:id/messages', bodyLimit({ maxSize: 12000 }), async (c) => {
   const message = parseMessage(await json(c));
@@ -407,15 +421,10 @@ events.get('/:id/host-candidates', async (c) => {
   const after = c.req.query('after') ?? '';
   if (query.length > 60 || after.length > 30)
     return c.json({ error: 'Invalid search.' }, 400);
-  return c.json(
-    await hostCandidates(
-      c.env.DB,
-      c.get('userId'),
-      c.req.param('id'),
-      query,
-      after,
-    ),
+  const pages = await chainResponse(c.req.query('pages'), after, (after) =>
+    hostCandidates(c.env.DB, c.get('userId'), c.req.param('id'), query, after),
   );
+  return pages ? c.json(pages) : c.json({ error: 'Invalid search.' }, 400);
 });
 function memberId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);

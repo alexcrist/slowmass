@@ -7,6 +7,7 @@ import {
   type ReactTestRendererJSON,
 } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { forget } from '../src/client/api/memory';
 import { Welcome } from '../src/client/features/welcome/Welcome';
 import { MemberApp } from '../src/client/features/people/MemberApp';
 import { HeaderActions } from '../src/client/features/people/MemberNavigation';
@@ -96,6 +97,8 @@ function view(overrides: Record<string, unknown> = {}) {
 }
 const host = { isHost: true, isCreator: true, response: null };
 beforeEach(() => {
+  // Screens remembered by an earlier test must not appear in the next.
+  forget();
   mockUploads((path, options) => fetch(path, options));
   authMocks.magicLink.mockReset();
   requests = [];
@@ -1489,6 +1492,7 @@ it.each([
 
     await act(async () => renderer.unmount());
     requests = [];
+    forget();
     vi.stubGlobal('navigator', { standalone: false });
     await mount(createElement(EventPage, { id, linkProfiles: true }));
     await reply(pending(`/api/events/${id}`), { event: view({ viewer }) });
@@ -1843,18 +1847,16 @@ it('shows older event activity through the fallback button and rereads it after 
   );
   await submit();
   await reply(pending(`/api/events/${id}/messages`, 'POST'), { ok: true });
-  // Posting rereads both loaded pages as one fresh cursor chain.
+  // Posting rereads both loaded pages as one fresh cursor chain, in one
+  // request.
   expect(pending(`/api/events/${id}/activity`).path).toBe(
-    `/api/events/${id}/activity`,
+    `/api/events/${id}/activity?pages=2`,
   );
   await reply(pending(`/api/events/${id}/activity`), {
-    items: [entry('m3', 'Hello'), entry('m2', 'Newest')],
-    next: 'm2',
-  });
-  expect(pending(`/api/events/${id}/activity`).path).toContain('cursor=m2');
-  await reply(pending(`/api/events/${id}/activity`), {
-    items: [entry('m2', 'Newest'), entry('m1', 'Oldest')],
-    next: null,
+    pages: [
+      { items: [entry('m3', 'Hello'), entry('m2', 'Newest')], next: 'm2' },
+      { items: [entry('m2', 'Newest'), entry('m1', 'Oldest')], next: null },
+    ],
   });
   const rows = renderer.root.findAll(
     (node) => node.type === 'li' && node.props.className === 'comment-row',

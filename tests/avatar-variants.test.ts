@@ -174,6 +174,42 @@ it('replaces both sizes together, cleans up prior objects and protects current r
   ).toEqual({ n: 2 });
 });
 
+it('lets devices keep an avatar URL that names the current version, and rechecks any other', async () => {
+  expect((await upload()).status).toBe(200);
+  const version = async () =>
+    (
+      (await (await runtime.request('bob', '/api/people/alice')).json()) as {
+        profile: { avatar: string };
+      }
+    ).profile.avatar;
+  const first = await version();
+  // A slice of the random key: it changes with every picture.
+  expect(first).toBe((await current()).object_key.slice(8, 20));
+  const policy = async (query: string) =>
+    (await runtime.request('bob', `/media/avatar/alice${query}`)).headers.get(
+      'Cache-Control',
+    );
+  expect(await policy(`?v=${first}`)).toBe(
+    'private, max-age=604800, immutable',
+  );
+  expect(await policy(`?size=large&v=${first}`)).toBe(
+    'private, max-age=604800, immutable',
+  );
+  expect(await policy('')).toBe('private, no-cache');
+  expect(await policy('?v=000000000000')).toBe('private, no-cache');
+  expect(
+    (await runtime.request(null, `/media/avatar/alice?v=${first}`)).status,
+  ).toBe(404);
+  // A new picture gets a new version; the old URL is no longer kept.
+  expect((await upload()).status).toBe(200);
+  const second = await version();
+  expect(second).not.toBe(first);
+  expect(await policy(`?v=${first}`)).toBe('private, no-cache');
+  expect(await policy(`?v=${second}`)).toBe(
+    'private, max-age=604800, immutable',
+  );
+});
+
 it('retains the current avatar if writing the second size fails and reclaims partial uploads', async () => {
   expect((await upload()).status).toBe(200);
   const before = await current();

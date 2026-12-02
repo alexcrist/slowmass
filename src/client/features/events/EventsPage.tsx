@@ -9,6 +9,7 @@ import {
   EventStatusIcon,
 } from './EventIcons';
 import { eventStart } from './time';
+import { eventListPath } from './paths';
 import { yourAnswer, type EventItem } from './types';
 
 export function EventsPage({
@@ -69,14 +70,17 @@ function EventList({
 }) {
   const pages = useScrollPages({
     history: usePageHistory(`events/${when}`),
-    path: (cursor) =>
-      `/api/events?when=${when}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    path: (cursor) => eventListPath(when, cursor),
     identify,
   });
   const { items, loading } = pages;
   return (
     <>
-      {loading && !items && <p role="status">Loading events…</p>}
+      {loading && !items && (
+        <p role="status" className="loading-status">
+          Loading events…
+        </p>
+      )}
       {!loading && items?.length === 0 && (
         <p>
           {when === 'past'

@@ -47,7 +47,7 @@ export function EventJoin({
           <button onClick={reload}>Retry</button>
         </div>
       ) : (
-        <p role="status" className="event-preview-intro">
+        <p role="status" className="event-preview-intro loading-status">
           Loading event…
         </p>
       )}

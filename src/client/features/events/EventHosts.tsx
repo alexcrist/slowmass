@@ -306,7 +306,7 @@ function HostCandidates({
   return (
     <>
       {loading && !items && (
-        <p className="event-host-notice" role="status">
+        <p className="event-host-notice loading-status" role="status">
           Loading connections…
         </p>
       )}

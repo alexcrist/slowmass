@@ -29,3 +29,7 @@ Mobile Activity and Settings stay in the header. Event pages, including Create a
 Find retains its input, shuffle seed, and loaded page count across navigation within the member session. Returning rebuilds those pages sequentially from current authorized responses before continuing normal infinite scrolling. Errors stop rebuilding at the failed page and expose Retry; changing the search starts a new sequence. This preserves the list needed by shared scroll restoration without caching member rows. Logout or reload discards this metadata.
 
 Opening a profile reads that person's follower or joined notification through the [notifications](../notifications/README.md) feature.
+
+## Link prefetch
+
+`prefetch.ts` watches presses on in-app links once the member app is ready. A mouse press starts the destination's first read (and any on-demand screen code) at once; a touch waits 50 ms or until the finger lifts, and is dropped if it moves more than 10 px or the browser takes it for scrolling, so scrolling a feed of links starts nothing. Only the feed, profiles, posts, Events, an event page, and Activity are prefetched, with exactly the URLs those screens request; event-link tokens, edit views, and lists whose return rereads several pages are skipped. The screen adopts the read through the [API prefetch handoff](../../api/README.md#prefetch); an abandoned press costs at most one authorized read.

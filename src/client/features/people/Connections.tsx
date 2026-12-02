@@ -7,7 +7,11 @@ import { useScrollPages } from '../../navigation/useScrollPages';
 import { PersonLink } from '../../navigation/PersonLink';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 export type Kind = 'following' | 'followers' | 'blocked';
-type Person = { handle: string; displayName: string };
+type Person = {
+  handle: string;
+  displayName: string;
+  avatar?: string | null;
+};
 const identify = (person: Person) => person.handle;
 type ConnectionsProps =
   | { kind: Kind; handle?: undefined }
@@ -49,7 +53,11 @@ export function Connections({ kind, handle }: ConnectionsProps) {
         : 'unblock';
   return (
     <>
-      {loading && !items && <p role="status">Loading…</p>}
+      {loading && !items && (
+        <p role="status" className="loading-status">
+          Loading…
+        </p>
+      )}
       {!loading && items?.length === 0 && <p>No accounts.</p>}
       <ul className="people-list connection-list">
         {items?.map((person) => (
@@ -57,7 +65,7 @@ export function Connections({ kind, handle }: ConnectionsProps) {
             {kind === 'blocked' ? (
               <a href={profileHref(person.handle)}>{person.handle}</a>
             ) : (
-              <PersonLink handle={person.handle} />
+              <PersonLink handle={person.handle} avatar={person.avatar} />
             )}
             {!handle && (
               <button

@@ -8,11 +8,17 @@ export {
   useSeenActivity,
 } from './seen';
 
+const activityScreen = () => import('./Notifications');
 export const Notifications = lazy(() =>
-  import('./Notifications').then((module) => ({
+  activityScreen().then((module) => ({
     default: module.Notifications,
   })),
 );
+// Start downloading Activity's code when a finger lands on its link.
+export function preloadActivityScreen() {
+  void activityScreen().catch(() => {});
+}
+export { activityPagePath } from './paths';
 export { Unsubscribe } from './Unsubscribe';
 export const NotificationSettings = lazy(() =>
   import('./NotificationSettings').then((module) => ({

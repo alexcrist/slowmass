@@ -12,16 +12,19 @@ export const answerEmoji: Record<Answer, string> = {
   maybe: '🎲',
   declined: '🫠',
 };
+// `avatar` is the avatar version for a cacheable avatar URL.
 export type HostMember = {
   id: string;
   handle: string;
   displayName: string;
   hasAvatar: true;
+  avatar?: string | null;
 };
 export type Host = {
   handle: string;
   displayName: string;
   hasAvatar: boolean;
+  avatar?: string | null;
   // The creator always hosts; other hosts can be removed or leave.
   isCreator: boolean;
   isViewer: boolean;
@@ -48,7 +51,11 @@ export type EventView = EventDetails & {
   pendingHostMembers: HostMember[];
   guestPreview: {
     total: number;
-    portraits: { initial: string; avatarHandle: string | null }[];
+    portraits: {
+      initial: string;
+      avatarHandle: string | null;
+      avatar?: string | null;
+    }[];
   } | null;
   // Only hosts and people who answered see how others answered.
   counts: Record<Answer, number> | null;

@@ -54,7 +54,9 @@ export function InviteLinkDialog({ onClose }: { onClose: () => void }) {
           </button>
         </>
       ) : (
-        <p role="status">Loading your invite link…</p>
+        <p role="status" className="loading-status">
+          Loading your invite link…
+        </p>
       )}
     </Dialog>
   );

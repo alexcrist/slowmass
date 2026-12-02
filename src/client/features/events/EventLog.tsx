@@ -34,6 +34,7 @@ type Entry = {
   handle: string;
   displayName: string;
   hasAvatar: boolean;
+  avatar?: string | null;
   canDelete: boolean;
   blast: boolean;
   // The answers an update blast went to; null when it reached everyone.
@@ -321,7 +322,11 @@ export function EventLog({
           ) : null
         }
       />
-      {loading && !items && <p role="status">Loading activity…</p>}
+      {loading && !items && (
+        <p role="status" className="loading-status">
+          Loading activity…
+        </p>
+      )}
       {!loading && items?.length === 0 && <p>No activity yet.</p>}
       <ul className="comment-list event-log">
         {items?.map((entry) => (

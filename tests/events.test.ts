@@ -875,7 +875,14 @@ it('admits answers through the current link and keeps them without it', async ()
       await runtime.request('alice', `/api/events/${id}/guests?status=maybe`)
     ).json(),
   ).toEqual({
-    items: [{ handle: 'bob', displayName: 'Bob', hasAvatar: true }],
+    items: [
+      {
+        handle: 'bob',
+        displayName: 'Bob',
+        hasAvatar: true,
+        avatar: expect.any(String),
+      },
+    ],
     next: null,
   });
   expect(
@@ -883,7 +890,9 @@ it('admits answers through the current link and keeps them without it', async ()
       await runtime.request('bob', `/api/events/${id}/guests?status=declined`)
     ).json(),
   ).toEqual({
-    items: [{ handle: 'david', displayName: 'David', hasAvatar: false }],
+    items: [
+      { handle: 'david', displayName: 'David', hasAvatar: false, avatar: null },
+    ],
     next: null,
   });
   // Blocks with the creator deny the event; other blocks hide the person.

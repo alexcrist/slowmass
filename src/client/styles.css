@@ -3759,3 +3759,17 @@ html {
     transform: rotate(360deg);
   }
 }
+
+/* Screen-level loading messages appear only once a load is noticeably slow,
+   so fast loads never flash them. Hidden text is also not announced. */
+.loading-status {
+  animation: loading-status-appear 0s linear 250ms both;
+}
+@keyframes loading-status-appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}

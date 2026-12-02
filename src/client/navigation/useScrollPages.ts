@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
+import { forget, remember, remembered } from '../api/memory';
 
 type Page<T> = { items: T[]; next: string | null };
 // Reload the first `depth` pages as one cursor chain, or append the page after
 // a cursor. Reloading the chain keeps loaded pages contiguous after mutations.
 type Load = { depth: number } | { after: string };
+// The server reads at most this many pages of a chain per request.
+const CHAINED_PAGES = 5;
+
+function chainPath(path: string, pages: number) {
+  const url = new URL(path, 'https://slowmass.invalid');
+  url.searchParams.set('pages', String(pages));
+  return `${url.pathname}${url.search}`;
+}
 
 export type ScrollPages<T> = ReturnType<typeof useScrollPages<T>>;
 
@@ -12,8 +21,9 @@ export type ScrollPages<T> = ReturnType<typeof useScrollPages<T>>;
 // viewport, or only through a Show more button when `automatic` is false
 // (lists with a composer below them, which scrolling must be able to reach).
 // The history store (usually `usePageHistory`) remembers how many pages were
-// loaded, never the responses, so returning to the list rereads that many
-// pages fresh. Callers remount (key) the list when its identity changes.
+// loaded. Returning to the list shows the pages this session last read (see
+// `api/memory`) while it rereads that many pages fresh, as one request per
+// five pages. Callers remount (key) the list when its identity changes.
 export function useScrollPages<T>({
   history: [history, setHistory],
   path,
@@ -28,49 +38,64 @@ export function useScrollPages<T>({
   const [request, setRequest] = useState<Load>(() => ({
     depth: history.length,
   }));
-  const [pages, setPages] = useState<Page<T>[] | null>(null);
+  // The list's identity is its first page's URL.
+  const memoryKey = `list:${path('')}`;
+  const [pages, setPages] = useState<Page<T>[] | null>(
+    () => remembered<Page<T>[]>(memoryKey) ?? null,
+  );
+  // Remembered pages are shown only until this mount's first read settles.
+  const confirmed = useRef(false);
   const [result, setResult] = useState<{ request: Load; error: string } | null>(
     null,
   );
   const [sentinel, setSentinel] = useState<Element | null>(null);
   const loading = result?.request !== request;
   const loadError = loading ? '' : (result?.error ?? '');
-  const latest = useRef({ path, identify, pages, setHistory });
+  const latest = useRef({ path, identify, pages, setHistory, memoryKey });
   useEffect(() => {
     latest.current.path = path;
     latest.current.identify = identify;
     latest.current.setHistory = setHistory;
+    latest.current.memoryKey = memoryKey;
   });
   useEffect(() => {
     const controller = new AbortController();
     let timedOut = false;
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    const read = async (cursor: string) => {
+    const read = async <R>(path: string) => {
       clearTimeout(timeout);
       timeout = setTimeout(() => {
         timedOut = true;
         controller.abort();
       }, 15_000);
-      return api<Page<T>>(latest.current.path(cursor), {
-        signal: controller.signal,
-      });
+      return api<R>(path, { signal: controller.signal });
     };
     void (async () => {
       try {
         let loaded: Page<T>[] | null = null;
         let added: Page<T> | null = null;
-        if ('after' in request) added = await read(request.after);
+        if ('after' in request)
+          added = await read<Page<T>>(latest.current.path(request.after));
+        else if (request.depth <= 1)
+          loaded = [await read<Page<T>>(latest.current.path(''))];
         else {
           loaded = [];
-          let cursor = '';
-          while (loaded.length < request.depth) {
-            const page = await read(cursor);
-            loaded.push(page);
-            if (!page.next) break;
-            cursor = page.next;
+          let cursor: string | null = '';
+          while (cursor !== null && loaded.length < request.depth) {
+            const count = Math.min(
+              CHAINED_PAGES,
+              request.depth - loaded.length,
+            );
+            const chain: { pages: Page<T>[] } = await read(
+              chainPath(latest.current.path(cursor), count),
+            );
+            if (!chain.pages.length) break;
+            loaded.push(...chain.pages);
+            cursor = chain.pages.at(-1)!.next;
           }
         }
         if (controller.signal.aborted) return;
+        confirmed.current = true;
         setPages(
           (current) =>
             loaded ?? (current && added ? [...current, added] : current),
@@ -78,6 +103,12 @@ export function useScrollPages<T>({
         setResult({ request, error: '' });
       } catch (e) {
         if (controller.signal.aborted && !timedOut) return;
+        // A list that is gone or no longer authorized must not keep showing
+        // what this session remembered of it.
+        if (!confirmed.current) {
+          forget(latest.current.memoryKey);
+          setPages(null);
+        }
         setResult({
           request,
           error: timedOut
@@ -106,6 +137,10 @@ export function useScrollPages<T>({
         return !seen.has(id) && Boolean(seen.add(id));
       });
   }, [pages]);
+  // Remember the latest confirmed pages, including confirmed local changes.
+  useEffect(() => {
+    if (pages && confirmed.current) remember(memoryKey, pages);
+  }, [memoryKey, pages]);
   useEffect(() => {
     if (!pages || latest.current.pages === pages) return;
     latest.current.pages = pages;

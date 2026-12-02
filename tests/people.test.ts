@@ -66,6 +66,7 @@ it('lets unfinished members browse identities while keeping relationships and po
       displayName: 'alice',
       bio: null,
       relationship: 'none',
+      avatar: expect.any(String),
     },
   });
   expect((await read('david', 'bob')).profile).toMatchObject({
@@ -129,7 +130,12 @@ it('keeps event-only discovery and profile reads private, filtered, and rate lim
   ]);
   // The legacy automatic follow stays hidden until the viewer has a photo.
   expect((await browse('&q=alc')).items).toEqual([
-    { handle: 'alice', displayName: 'alice', relationship: 'none' },
+    {
+      handle: 'alice',
+      displayName: 'alice',
+      relationship: 'none',
+      avatar: expect.any(String),
+    },
   ]);
   await action('bob', 'david', 'block');
   expect((await runtime.request('david', '/api/people/bob')).status).toBe(404);
@@ -204,7 +210,9 @@ it('requires a session and preserves private bios until the owner accepts', asyn
     await runtime.request('bob', '/api/people/connections?kind=requests')
   ).json();
   expect(pending).toEqual({
-    items: [{ handle: 'alice', displayName: 'alice' }],
+    items: [
+      { handle: 'alice', displayName: 'alice', avatar: expect.any(String) },
+    ],
     next: null,
   });
   await action('bob', 'alice', 'accept');
@@ -243,7 +251,10 @@ it('handles crossing requests, blocking in both directions, and unblock without 
     await (
       await runtime.request('alice', '/api/people/connections?kind=blocked')
     ).json(),
-  ).toEqual({ items: [{ handle: 'bob', displayName: 'bob' }], next: null });
+  ).toEqual({
+    items: [{ handle: 'bob', displayName: 'bob', avatar: expect.any(String) }],
+    next: null,
+  });
   await action('alice', 'bob', 'unblock');
   expect((await read('alice', 'bob')).profile.relationship).toBe('none');
   expect((await read('bob', 'alice')).profile.relationship).toBe('none');
@@ -318,6 +329,7 @@ it('validates unique handles and allows changing a username with profile edits',
       displayName: 'Updated',
       bio: 'changed',
       hasAvatar: 0,
+      avatar: null,
     },
   });
 });
@@ -500,7 +512,9 @@ it.each(['following', 'followers'] as const)(
     expect(allowed.status).toBe(200);
     expect(allowed.headers.get('cache-control')).toBe('private, no-store');
     expect(await allowed.json()).toEqual({
-      items: [{ handle: 'alice', displayName: 'alice' }],
+      items: [
+        { handle: 'alice', displayName: 'alice', avatar: expect.any(String) },
+      ],
       next: null,
     });
     await action('bob', 'alice', 'remove');
@@ -664,15 +678,26 @@ it('paginates other members’ connections after visibility filtering and rechec
       [...first.items, ...second.items].map((person) => person.handle),
     ).toEqual(kind === 'followers' ? ['bob', ...expected] : expected);
   }
+  const chain = (await (
+    await runtime.request(
+      'bob',
+      '/api/people/alice/connections?kind=following&pages=3',
+    )
+  ).json()) as { pages: { items: { handle: string }[] }[] };
+  expect(chain.pages).toHaveLength(2);
+  expect(chain.pages.flatMap((page) => page.items)).toHaveLength(
+    expected.length,
+  );
   await action('alice', 'bob', 'remove');
-  expect(
-    (
-      await runtime.request(
-        'bob',
-        '/api/people/alice/connections?kind=following&after=connection20',
-      )
-    ).status,
-  ).toBe(404);
+  for (const query of ['after=connection20', 'pages=2'])
+    expect(
+      (
+        await runtime.request(
+          'bob',
+          `/api/people/alice/connections?kind=following&${query}`,
+        )
+      ).status,
+    ).toBe(404);
 });
 
 it('bounds processing attempts, deduplicates retries and cleans orphaned objects', async () => {

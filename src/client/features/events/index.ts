@@ -1,10 +1,20 @@
 import { lazy } from 'react';
+const eventsScreen = () => import('./EventsPage');
+const eventScreen = () => import('./EventPage');
 export const EventsPage = lazy(() =>
-  import('./EventsPage').then((module) => ({ default: module.EventsPage })),
+  eventsScreen().then((module) => ({ default: module.EventsPage })),
 );
 export const EventRoute = lazy(() =>
-  import('./EventPage').then((module) => ({ default: module.EventRoute })),
+  eventScreen().then((module) => ({ default: module.EventRoute })),
 );
+// Start downloading a screen's code when a finger lands on its link.
+export function preloadEventsScreen() {
+  void eventsScreen().catch(() => {});
+}
+export function preloadEventScreen() {
+  void eventScreen().catch(() => {});
+}
+export { eventListPath, eventPath } from './paths';
 
 export { EventPreview, type EventPreviewDetails } from './EventPreview';
 

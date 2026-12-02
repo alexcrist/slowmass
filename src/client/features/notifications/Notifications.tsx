@@ -6,11 +6,15 @@ import { usePageHistory } from '../../navigation/PageHistory';
 import { ScrollPagesEnd } from '../../navigation/ScrollPagesEnd';
 import { useScrollPages } from '../../navigation/useScrollPages';
 import { useReadActivity } from './useReadActivity';
+import { activityPagePath } from './paths';
+import { avatarSrc } from '../../ui/avatar';
 type Item = {
   key: string;
   version: number;
   unread: boolean;
   createdAt: number;
+  // The actor's avatar version, for a cacheable avatar URL.
+  avatar?: string | null;
 } & (
   | { kind: 'request'; handle: string }
   | { kind: 'follower'; handle: string; canFollowBack: boolean }
@@ -73,8 +77,6 @@ function eventText(item: Item) {
     ? `${item.displayName} cancelled ${item.eventTitle}.`
     : `${item.displayName} posted in ${item.eventTitle}.`;
 }
-const pagePath = (cursor: string) =>
-  `/api/notifications?cursor=${encodeURIComponent(cursor)}&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1`;
 const identify = (item: Item) => item.key;
 export function Notifications({
   onChange,
@@ -92,7 +94,7 @@ export function Notifications({
     [declining, setDeclining] = useState<HostInvite | null>(null);
   const pages = useScrollPages({
     history: usePageHistory('notifications'),
-    path: pagePath,
+    path: activityPagePath,
     identify,
   });
   const { items, depth, loading, reload, update: refresh } = pages;
@@ -218,7 +220,11 @@ export function Notifications({
           </button>
         </div>
       )}
-      {!items && loading && <p role="status">Loading notifications…</p>}
+      {!items && loading && (
+        <p role="status" className="loading-status">
+          Loading notifications…
+        </p>
+      )}
       {!loading && items?.length === 0 && <p>No activity yet.</p>}
       <ul className="notification-list" ref={list}>
         {leading}
@@ -298,7 +304,7 @@ export function Notifications({
               >
                 <img
                   className="notification-thumbnail"
-                  src={`/media/avatar/${encodeURIComponent(item.handle)}`}
+                  src={avatarSrc(item.handle, item.avatar)}
                   width={64}
                   height={64}
                   alt=""
@@ -322,7 +328,7 @@ export function Notifications({
                 >
                   <img
                     className="notification-avatar"
-                    src={`/media/avatar/${encodeURIComponent(item.handle)}`}
+                    src={avatarSrc(item.handle, item.avatar)}
                     width={64}
                     height={64}
                     alt=""

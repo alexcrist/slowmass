@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Env } from '../../env';
+import { chainResponse } from '../../pagination';
 import { memberGate } from '../../auth';
 import {
   markRead,
@@ -38,15 +39,24 @@ notifications.get('/', async (c) => {
   const filter = c.req.query('filter') ?? 'all';
   if (filter !== 'all' && filter !== 'requests')
     return c.json({ error: 'Invalid activity filter.' }, 400);
-  let cursor;
   try {
-    cursor = parsePage(c.req.query('cursor'));
+    const pages = await chainResponse(
+      c.req.query('pages'),
+      c.req.query('cursor') ?? '',
+      (cursor) =>
+        notificationPage(
+          c.env.DB,
+          c.get('userId'),
+          parsePage(cursor),
+          filter,
+          kinds(c),
+        ),
+    );
+    if (pages) return c.json(pages);
   } catch {
-    return c.json({ error: 'Invalid page.' }, 400);
+    /* An invalid cursor. */
   }
-  return c.json(
-    await notificationPage(c.env.DB, c.get('userId'), cursor, filter, kinds(c)),
-  );
+  return c.json({ error: 'Invalid page.' }, 400);
 });
 
 notifications.get('/unread-count', async (c) => {

@@ -436,7 +436,10 @@ function ViewerImage({
       {state !== 'ready' && (
         <div className="image-viewer-status">
           {state === 'loading' ? (
-            <p role="status">{`Loading ${title.toLowerCase()}…`}</p>
+            <p
+              role="status"
+              className="loading-status"
+            >{`Loading ${title.toLowerCase()}…`}</p>
           ) : (
             <>
               <p role="alert">{`Could not load this ${title.toLowerCase()}.`}</p>

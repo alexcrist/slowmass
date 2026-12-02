@@ -440,7 +440,9 @@ export function Welcome() {
             </p>
           )}
           {state === 'loading' ? (
-            <p role="status">Loading slowmass…</p>
+            <p role="status" className="loading-status">
+              Loading slowmass…
+            </p>
           ) : state === 'error' || state === 'unavailable' ? (
             <div>
               <p role="alert">
