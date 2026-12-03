@@ -27,6 +27,62 @@ function PhotoIcon() {
   );
 }
 
+// A newly applied photo "develops" in place: the frame springs from its old
+// height to the photo's, the print clears from an overexposed blur into
+// color, and a sheen passes once. Skipped when motion is reduced.
+function holdHeight(frame: HTMLElement | null) {
+  if (!frame || typeof frame.animate !== 'function') return null;
+  const height = frame.getBoundingClientRect().height;
+  frame.style.height = `${height}px`;
+  frame.style.overflow = 'hidden';
+  return height;
+}
+
+const settling = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+function develop(frame: HTMLElement, image: HTMLImageElement, from: number) {
+  frame.style.height = '';
+  const to = frame.getBoundingClientRect().height;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    frame.style.overflow = '';
+    return;
+  }
+  frame.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+    duration: 560,
+    easing: 'cubic-bezier(0.34, 1.25, 0.64, 1)',
+  });
+  image.animate(
+    [
+      {
+        opacity: 0,
+        transform: 'scale(1.06)',
+        filter: 'blur(20px) grayscale(1) brightness(1.6)',
+      },
+      {
+        opacity: 1,
+        offset: 0.35,
+        filter: 'blur(8px) grayscale(0.7) brightness(1.3)',
+      },
+      {
+        opacity: 1,
+        transform: 'scale(1)',
+        filter: 'blur(0) grayscale(0) brightness(1)',
+      },
+    ],
+    { duration: 900, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+  );
+  // Settles after the sheen (300ms delay + 800ms) has passed. A photo
+  // applied mid-reveal restarts it.
+  clearTimeout(settling.get(frame));
+  frame.toggleAttribute('data-developing', true);
+  settling.set(
+    frame,
+    setTimeout(() => {
+      frame.style.overflow = '';
+      frame.removeAttribute('data-developing');
+    }, 1150),
+  );
+}
 // A post, edited in place: selecting the photo area chooses and crops the
 // photo, and the caption is typed where it will appear. The author header
 // isn't a link, so a click can't drop the draft.
@@ -58,6 +114,8 @@ export function Compose({
   const [submitted, setSubmitted] = useState<{ caption: string } | null>(null);
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
+  const frame = useRef<HTMLLabelElement>(null);
+  const developFrom = useRef<number | null>(null);
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview);
@@ -179,12 +237,29 @@ export function Compose({
               if (selected) setEditing({ file: selected, crop: fullPhoto });
             }}
           />
-          <label htmlFor="post-file" className="compose-photo-choose">
+          <label
+            ref={frame}
+            htmlFor="post-file"
+            className="compose-photo-choose"
+          >
             {file && preview ? (
               <img
+                key={preview}
                 className="post-photo"
                 src={preview}
                 alt="Selected photo preview"
+                onLoad={(event) => {
+                  const from = developFrom.current;
+                  developFrom.current = null;
+                  if (frame.current && from !== null)
+                    develop(frame.current, event.currentTarget, from);
+                }}
+                onError={() => {
+                  developFrom.current = null;
+                  if (!frame.current) return;
+                  frame.current.style.height = '';
+                  frame.current.style.overflow = '';
+                }}
               />
             ) : (
               <span className="compose-photo-empty">
@@ -263,6 +338,7 @@ export function Compose({
           initial={editing.crop}
           onClose={() => setEditing(null)}
           onApply={(cropped, crop, source) => {
+            developFrom.current = holdHeight(frame.current);
             setFile(cropped);
             setSource({ file: source, crop });
             setPreview(URL.createObjectURL(cropped));

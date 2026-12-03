@@ -7,9 +7,14 @@ import {
   watchPullToReload,
 } from './pull-to-reload';
 
-// Whole turns, so a completed pull leaves the arrow at 12 o'clock and the
-// spinner continues from that pose.
-const WIND_UP_TURNS = 2;
+// One whole turn, so a completed pull leaves the arrow at 12 o'clock and the
+// spinner continues from that pose. It eases in and out along the pull:
+// slow at first, fastest midway, slowing as it reaches the top.
+function windUp(progress: number) {
+  const eased =
+    progress < 0.5 ? 4 * progress ** 3 : 1 - (2 - 2 * progress) ** 3 / 2;
+  return eased * 360;
+}
 // How long the arrow visibly turns into a spinner before the page reloads.
 const MORPH_MS = 400;
 const RETURN_MS = 220;
@@ -38,10 +43,7 @@ export function PullToReload() {
     const element = indicator.current;
     if (!element) return;
     element.style.opacity = String(Math.min(1, progress * 1.5));
-    element.style.setProperty(
-      '--pull-turn',
-      `${progress * WIND_UP_TURNS * 360}deg`,
-    );
+    element.style.setProperty('--pull-turn', `${windUp(progress)}deg`);
     element.toggleAttribute('data-ready', progress >= 1);
   }
 
