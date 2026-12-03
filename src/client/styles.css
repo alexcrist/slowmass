@@ -882,9 +882,12 @@ a.notification-person:hover {
 .login-link-help p {
   font-size: 15px;
 }
+/* iOS 26 softens content just below the status bar with a scroll-edge blur,
+   so the installed app's header starts a little lower to keep the wordmark
+   and Activity icon out of it. */
 @media (display-mode: standalone) {
   .masthead {
-    padding-top: max(8px, env(safe-area-inset-top));
+    padding-top: calc(env(safe-area-inset-top) + 10px);
   }
 }
 
