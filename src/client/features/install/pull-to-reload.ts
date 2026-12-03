@@ -6,8 +6,16 @@
 export const PULL_THRESHOLD = 96;
 
 export type PullGesture = {
-  // Returns whether this touch could become a pull.
-  start(x: number, y: number, scrollY: number, blocked: boolean): boolean;
+  // Returns whether this touch could become a pull. `resume` is the progress
+  // still on screen from a pull the finger catches on its way back, so the
+  // indicator continues from there instead of restarting at zero.
+  start(
+    x: number,
+    y: number,
+    scrollY: number,
+    blocked: boolean,
+    resume?: number,
+  ): boolean;
   // Returns progress from 0 to 1; 0 once the touch stops being a pull.
   move(x: number, y: number, scrollY: number): number;
   // Returns whether releasing now should reload.
@@ -20,12 +28,14 @@ export function pullGesture(threshold = PULL_THRESHOLD): PullGesture {
   let originX = 0;
   let originY = 0;
   let distance = 0;
+  let resumed = 0;
   return {
-    start(x, y, scrollY, blocked) {
+    start(x, y, scrollY, blocked, resume = 0) {
       armed = !blocked && scrollY <= 0;
       originX = x;
       originY = y;
-      distance = 0;
+      resumed = armed ? Math.min(1, Math.max(0, resume)) * threshold : 0;
+      distance = resumed;
       return armed;
     },
     move(x, y, scrollY) {
@@ -38,7 +48,7 @@ export function pullGesture(threshold = PULL_THRESHOLD): PullGesture {
         distance = 0;
         return 0;
       }
-      distance = Math.max(0, down);
+      distance = Math.max(0, resumed + down);
       return Math.min(1, distance / threshold);
     },
     end() {
@@ -86,17 +96,24 @@ export function installedOnIos() {
   );
 }
 
-// Binds the gesture to the window; `progress` drives the indicator and
-// `reload` runs once on a completed pull. Returns the cleanup.
-export function watchPullToReload(
-  progress: (value: number) => void,
-  reload: () => void,
-) {
+// What the gesture drives. While `busy` (a reload is under way) new touches
+// are ignored.
+export type PullIndicator = {
+  shown(): number;
+  busy(): boolean;
+  follow(progress: number): void;
+  release(reload: boolean): void;
+};
+
+// Binds the gesture to the window. Returns the cleanup.
+export function watchPullToReload(indicator: PullIndicator) {
   const gesture = pullGesture();
   const move = (event: TouchEvent) => {
     const touch = event.touches[0];
     if (!touch || event.touches.length > 1) return cancel();
-    progress(gesture.move(touch.clientX, touch.clientY, window.scrollY));
+    indicator.follow(
+      gesture.move(touch.clientX, touch.clientY, window.scrollY),
+    );
   };
   const stop = () => {
     window.removeEventListener('touchmove', move);
@@ -105,28 +122,35 @@ export function watchPullToReload(
   };
   const end = () => {
     stop();
-    if (gesture.end()) reload();
-    else progress(0);
+    indicator.release(gesture.end());
   };
   const cancel = () => {
     stop();
     gesture.cancel();
-    progress(0);
+    indicator.release(false);
   };
   const start = (event: TouchEvent) => {
     const touch = event.touches[0];
     // Cheap check first: only touches that begin at the top are considered.
-    if (event.touches.length !== 1 || !touch || window.scrollY > 0) return;
+    if (
+      event.touches.length !== 1 ||
+      !touch ||
+      window.scrollY > 0 ||
+      indicator.busy()
+    )
+      return;
     if (
       !gesture.start(
         touch.clientX,
         touch.clientY,
         window.scrollY,
         pullBlocked(event.target),
+        indicator.shown(),
       )
     )
       return;
     // Follow the finger only while a pull is possible.
+    stop();
     window.addEventListener('touchmove', move, { passive: true });
     window.addEventListener('touchend', end, { passive: true });
     window.addEventListener('touchcancel', cancel, { passive: true });
@@ -136,4 +160,58 @@ export function watchPullToReload(
     window.removeEventListener('touchstart', start);
     stop();
   };
+}
+
+// After a pull reloads the app, the new page keeps the spinner up until its
+// screen has loaded: `loading` has stayed false for `quiet` ms (bridging the
+// handoff between the session check and the screen's own load), at least
+// `min` ms have passed, or `max` ms have passed regardless, so a slow or
+// failed load never leaves it stuck. Returns the cleanup.
+export function afterLoad(
+  loading: () => boolean,
+  done: () => void,
+  { min = 400, max = 5000, quiet = 200, every = 100 } = {},
+) {
+  const started = Date.now();
+  let quietSince: number | null = null;
+  const timer = setInterval(() => {
+    const now = Date.now();
+    if (loading()) quietSince = null;
+    else quietSince ??= now;
+    if (
+      now - started >= max ||
+      (now - started >= min && quietSince !== null && now - quietSince >= quiet)
+    ) {
+      clearInterval(timer);
+      done();
+    }
+  }, every);
+  return () => clearInterval(timer);
+}
+
+// Marks a reload as started by a pull, so the reloaded page continues the
+// spinner. The mark is read once per page and expires quickly, so an
+// unrelated later reload never shows it.
+const RELOAD_MARK = 'slowmass:pull-to-reload';
+const RELOAD_MARK_MS = 15_000;
+let resumed: boolean | undefined;
+
+export function markPullReload() {
+  try {
+    sessionStorage.setItem(RELOAD_MARK, String(Date.now()));
+  } catch {
+    // Storage unavailable: the reload still happens, without the spinner.
+  }
+}
+
+export function resumingPullReload() {
+  if (resumed !== undefined) return resumed;
+  try {
+    const at = Number(sessionStorage.getItem(RELOAD_MARK));
+    sessionStorage.removeItem(RELOAD_MARK);
+    resumed = at > 0 && Date.now() - at < RELOAD_MARK_MS;
+  } catch {
+    resumed = false;
+  }
+  return resumed;
 }

@@ -1,12 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   PULL_THRESHOLD,
+  afterLoad,
   pullGesture,
   watchPullToReload,
 } from './pull-to-reload';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it('reloads only when released after pulling past the threshold from the top', () => {
@@ -36,6 +38,24 @@ it('ignores touches that start below the top, over blocked surfaces, or are canc
   gesture.start(0, 0, 0, false);
   gesture.move(0, 500, -40);
   gesture.cancel();
+  expect(gesture.end()).toBe(false);
+});
+
+it('resumes from the progress still shown when a returning pull is caught', () => {
+  const gesture = pullGesture();
+  expect(gesture.start(0, 0, -30, false, 0.75)).toBe(true);
+  expect(gesture.move(0, 0, -30)).toBe(0.75);
+  expect(gesture.move(0, PULL_THRESHOLD / 4, -40)).toBe(1);
+  expect(gesture.end()).toBe(true);
+
+  // Caught, then pushed back up: progress falls but never below zero.
+  gesture.start(0, 100, -30, false, 0.5);
+  expect(gesture.move(0, 100 - PULL_THRESHOLD / 4, -10)).toBe(0.25);
+  expect(gesture.move(0, 100 - PULL_THRESHOLD, -1)).toBe(0);
+  expect(gesture.end()).toBe(false);
+
+  // A blocked touch carries nothing over.
+  expect(gesture.start(0, 0, 0, true, 0.9)).toBe(false);
   expect(gesture.end()).toBe(false);
 });
 
@@ -93,8 +113,17 @@ it('binds passively, follows the finger only during a pull, and cleans up', () =
     target.dispatchEvent(event);
   };
   const progress = vi.fn();
-  const reload = vi.fn();
-  const stop = watchPullToReload(progress, reload);
+  const release = vi.fn();
+  let busy = false;
+  let shown = 0;
+  const reload = () =>
+    release.mock.calls.filter(([value]) => value === true).length;
+  const stop = watchPullToReload({
+    shown: () => shown,
+    busy: () => busy,
+    follow: progress,
+    release,
+  });
   expect(added).toHaveBeenCalledWith('touchstart', { passive: true });
   expect(added).toHaveBeenCalledTimes(1);
 
@@ -110,19 +139,78 @@ it('binds passively, follows the finger only during a pull, and cleans up', () =
   touch('touchmove', PULL_THRESHOLD + 10);
   expect(progress).toHaveBeenLastCalledWith(1);
   touch('touchend', 0, 0);
-  expect(reload).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenLastCalledWith(true);
+  expect(reload()).toBe(1);
+
+  // While reloading, new touches are ignored.
+  busy = true;
+  progress.mockClear();
+  touch('touchstart', 0);
+  touch('touchmove', PULL_THRESHOLD + 10);
+  touch('touchend', 0, 0);
+  expect(progress).not.toHaveBeenCalled();
+  expect(reload()).toBe(1);
+  busy = false;
+
+  // A finger catching a returning pull continues from what is shown.
+  shown = 0.5;
+  touch('touchstart', 0);
+  touch('touchmove', PULL_THRESHOLD / 4);
+  expect(progress).toHaveBeenLastCalledWith(0.75);
+  touch('touchend', 0, 0);
+  expect(release).toHaveBeenLastCalledWith(false);
+  shown = 0;
 
   // A second finger cancels the pull.
   win.scrollY = 0;
   touch('touchstart', 0);
   touch('touchmove', PULL_THRESHOLD + 10, 2);
-  expect(progress).toHaveBeenLastCalledWith(0);
+  expect(release).toHaveBeenLastCalledWith(false);
   touch('touchend', 0, 0);
-  expect(reload).toHaveBeenCalledOnce();
+  expect(reload()).toBe(1);
 
   stop();
   touch('touchstart', 0);
   touch('touchmove', PULL_THRESHOLD + 10);
   touch('touchend', 0, 0);
-  expect(reload).toHaveBeenCalledOnce();
+  expect(reload()).toBe(1);
+});
+
+it('keeps the spinner until the screen has loaded, within limits', () => {
+  vi.useFakeTimers();
+  let loading = true;
+  const done = vi.fn();
+  afterLoad(() => loading, done, { min: 400, max: 5000, quiet: 200 });
+  vi.advanceTimersByTime(1000);
+  expect(done).not.toHaveBeenCalled();
+  // A brief gap between loads is not the end.
+  loading = false;
+  vi.advanceTimersByTime(100);
+  loading = true;
+  vi.advanceTimersByTime(300);
+  expect(done).not.toHaveBeenCalled();
+  loading = false;
+  vi.advanceTimersByTime(300);
+  expect(done).toHaveBeenCalledOnce();
+
+  // A fast load still shows the spinner for the minimum.
+  const fast = vi.fn();
+  afterLoad(() => false, fast, { min: 400, max: 5000, quiet: 200 });
+  vi.advanceTimersByTime(300);
+  expect(fast).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(200);
+  expect(fast).toHaveBeenCalledOnce();
+
+  // A load that never finishes releases at the maximum.
+  const stuck = vi.fn();
+  const stop = afterLoad(() => true, stuck, { min: 400, max: 5000 });
+  vi.advanceTimersByTime(5100);
+  expect(stuck).toHaveBeenCalledOnce();
+  stop();
+
+  // Cleanup stops it.
+  const cancelled = vi.fn();
+  afterLoad(() => false, cancelled)();
+  vi.advanceTimersByTime(6000);
+  expect(cancelled).not.toHaveBeenCalled();
 });

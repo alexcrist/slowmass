@@ -3914,7 +3914,9 @@ html {
 }
 
 /* Installed iPhone/iPad app: pull down from the top to reload. The indicator
-   sits in the gap iOS's rubber band opens above the page. */
+   sits in the gap iOS's rubber band opens above the page. On release the
+   arrowhead fades and the remaining arc eases into a spin, staying up through
+   the reload until the new screen has loaded. */
 .pull-to-reload {
   position: fixed;
   z-index: 30;
@@ -3942,16 +3944,36 @@ html {
   stroke-linejoin: round;
   transform: rotate(var(--pull-turn, 0deg));
 }
+.pull-to-reload-arrowhead {
+  transition: opacity 200ms ease-out;
+}
 .pull-to-reload[data-ready],
-.pull-to-reload[data-reloading] {
+.pull-to-reload[data-refreshing],
+.pull-to-reload[data-leaving] {
   color: var(--ink);
 }
-.pull-to-reload[data-reloading] {
+.pull-to-reload[data-refreshing] {
   opacity: 1 !important;
 }
+.pull-to-reload[data-refreshing] .pull-to-reload-arrowhead,
+.pull-to-reload[data-leaving] .pull-to-reload-arrowhead {
+  opacity: 0;
+}
+.pull-to-reload[data-leaving] {
+  opacity: 0 !important;
+  transform: scale(0.6);
+  transition:
+    opacity 250ms ease-in,
+    transform 250ms ease-in;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .pull-to-reload[data-reloading] svg {
-    animation: pull-to-reload-spin 800ms linear infinite;
+  /* The first turn accelerates from rest (quadratic ease-in, ending at the
+     steady speed) so the wound-up arrow doesn't jerk into motion. */
+  .pull-to-reload[data-refreshing] svg,
+  .pull-to-reload[data-leaving] svg {
+    animation:
+      pull-to-reload-spin 1400ms cubic-bezier(0.33, 0, 0.67, 0.33),
+      pull-to-reload-spin 700ms linear 1400ms infinite;
   }
 }
 @keyframes pull-to-reload-spin {

@@ -1,41 +1,129 @@
 import { useEffect, useRef, useState } from 'react';
-import { installedOnIos, watchPullToReload } from './pull-to-reload';
+import {
+  afterLoad,
+  installedOnIos,
+  markPullReload,
+  resumingPullReload,
+  watchPullToReload,
+} from './pull-to-reload';
+
+// Whole turns, so a completed pull leaves the arrow at 12 o'clock and the
+// spinner continues from that pose.
+const WIND_UP_TURNS = 2;
+// How long the arrow visibly turns into a spinner before the page reloads.
+const MORPH_MS = 400;
+const RETURN_MS = 220;
+const LEAVE_MS = 250;
+
+type Phase = 'idle' | 'refreshing' | 'leaving';
 
 // The installed iPhone/iPad app has no reload control, so pulling down from
-// the top reloads the whole app, picking up a new version too. Android's
-// installed app keeps Chrome's own pull-to-refresh, and browser tabs keep
-// their reload button, so neither shows this.
+// the top reloads the whole app, picking up a new version too. On release the
+// arrow becomes a spinner that stays up through the reload until the new
+// page's screen has loaded. Android's installed app keeps Chrome's own
+// pull-to-refresh, and browser tabs keep their reload button, so neither
+// shows this.
 export function PullToReload() {
   const indicator = useRef<HTMLDivElement>(null);
-  const [reloading, setReloading] = useState(false);
+  const [phase, setPhase] = useState<Phase>(() =>
+    installedOnIos() && resumingPullReload() ? 'refreshing' : 'idle',
+  );
+  const busy = useRef(phase !== 'idle');
+  const shown = useRef(0);
+  const reloadHere = useRef(false);
+
+  // Styled directly so following the finger never re-renders the app.
+  function draw(progress: number) {
+    shown.current = progress;
+    const element = indicator.current;
+    if (!element) return;
+    element.style.opacity = String(Math.min(1, progress * 1.5));
+    element.style.setProperty(
+      '--pull-turn',
+      `${progress * WIND_UP_TURNS * 360}deg`,
+    );
+    element.toggleAttribute('data-ready', progress >= 1);
+  }
+
   useEffect(() => {
     if (!installedOnIos()) return;
-    return watchPullToReload(
-      (progress) => {
-        // Styled directly so following the finger never re-renders the app.
-        const element = indicator.current;
-        if (!element) return;
-        element.style.opacity = String(progress);
-        element.style.setProperty('--pull-turn', `${progress * 270}deg`);
-        element.toggleAttribute('data-ready', progress >= 1);
+    let frame = 0;
+    const stopReturn = () => cancelAnimationFrame(frame);
+    // A short pull eases back rather than vanishing, and a finger that
+    // catches it on the way resumes from what is still shown.
+    const returnToRest = () => {
+      const from = shown.current;
+      const started = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - started) / RETURN_MS);
+        draw(from * (1 - t) ** 2);
+        if (t < 1) frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    };
+    const stop = watchPullToReload({
+      shown: () => shown.current,
+      busy: () => busy.current,
+      follow(progress) {
+        stopReturn();
+        draw(progress);
       },
-      () => {
-        setReloading(true);
-        location.reload();
+      release(reload) {
+        stopReturn();
+        if (!reload) return returnToRest();
+        draw(1);
+        busy.current = true;
+        reloadHere.current = true;
+        setPhase('refreshing');
       },
-    );
+    });
+    return () => {
+      stopReturn();
+      stop();
+    };
   }, []);
+
+  useEffect(() => {
+    busy.current = phase !== 'idle';
+    if (phase === 'refreshing' && reloadHere.current) {
+      const timer = setTimeout(() => {
+        markPullReload();
+        location.reload();
+      }, MORPH_MS);
+      return () => clearTimeout(timer);
+    }
+    if (phase === 'refreshing')
+      return afterLoad(
+        () =>
+          !document.documentElement.dataset.appStarted ||
+          document.querySelector('.loading-status, [data-startup-status]') !==
+            null,
+        () => setPhase('leaving'),
+      );
+    if (phase === 'leaving') {
+      const timer = setTimeout(() => {
+        draw(0);
+        setPhase('idle');
+      }, LEAVE_MS);
+      return () => clearTimeout(timer);
+    }
+  }, [phase]);
+
   return (
     <div
       ref={indicator}
       className="pull-to-reload"
-      data-reloading={reloading || undefined}
+      data-refreshing={phase === 'refreshing' || undefined}
+      data-leaving={phase === 'leaving' || undefined}
       role="status"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5" />
+        <path d="M17.66 6.34A8 8 0 1 1 12 4" />
+        <path className="pull-to-reload-arrowhead" d="M11 1l3 3-3 3" />
       </svg>
-      {reloading && <span className="visually-hidden">Reloading…</span>}
+      {phase === 'refreshing' && (
+        <span className="visually-hidden">Reloading…</span>
+      )}
     </div>
   );
 }
