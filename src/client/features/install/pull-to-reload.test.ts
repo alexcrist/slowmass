@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   PULL_THRESHOLD,
   afterLoad,
+  markPullReload,
   pullGesture,
+  resumingPullReload,
   watchPullToReload,
 } from './pull-to-reload';
 
@@ -25,11 +27,18 @@ it('reloads only when released after pulling past the threshold from the top', (
   expect(gesture.end()).toBe(false);
 });
 
-it('ignores touches that start below the top, over blocked surfaces, or are cancelled', () => {
+it('counts a touch that starts scrolled down only once it reaches the top', () => {
   const gesture = pullGesture();
-  expect(gesture.start(0, 0, 40, false)).toBe(false);
-  expect(gesture.move(0, 500, 40)).toBe(0);
+  expect(gesture.start(0, 0, 400, false)).toBe(true);
+  expect(gesture.move(0, 300, 100)).toBe(0);
+  // Back at the top: travel counts from here, not from the touch's start.
+  expect(gesture.move(0, 400, 0)).toBe(0);
+  expect(gesture.move(0, 400 + PULL_THRESHOLD / 2, -20)).toBe(0.5);
   expect(gesture.end()).toBe(false);
+});
+
+it('ignores blocked surfaces and cancelled touches', () => {
+  const gesture = pullGesture();
 
   expect(gesture.start(0, 0, 0, true)).toBe(false);
   gesture.move(0, 500, -40);
@@ -64,8 +73,18 @@ it('stops a pull that turns into scrolling or a sideways swipe', () => {
   gesture.start(0, 0, 0, false);
   gesture.move(0, 50, -10);
   // Moving back up into the page scrolls it.
-  expect(gesture.move(0, 400, 12)).toBe(0);
+  expect(gesture.move(0, -20, 12)).toBe(0);
   expect(gesture.end()).toBe(false);
+
+  // Pull partway, scroll into the page, then pull again in the same touch:
+  // the second pull starts from zero where the page returned to the top.
+  gesture.start(0, 0, 0, false);
+  expect(gesture.move(0, PULL_THRESHOLD / 2, -20)).toBe(0.5);
+  expect(gesture.move(0, -100, 60)).toBe(0);
+  expect(gesture.move(0, -40, 0)).toBe(0);
+  expect(gesture.move(0, -40 + PULL_THRESHOLD / 4, -10)).toBe(0.25);
+  gesture.move(0, -40 + PULL_THRESHOLD, -60);
+  expect(gesture.end()).toBe(true);
 
   gesture.start(0, 0, 0, false);
   expect(gesture.move(80, 30, 0)).toBe(0);
@@ -127,10 +146,13 @@ it('binds passively, follows the finger only during a pull, and cleans up', () =
   expect(added).toHaveBeenCalledWith('touchstart', { passive: true });
   expect(added).toHaveBeenCalledTimes(1);
 
-  // Scrolled down: no move listener is attached.
+  // Scrolled down: moves report nothing until the page is back at the top.
   win.scrollY = 300;
   touch('touchstart', 0);
-  expect(added).toHaveBeenCalledTimes(1);
+  touch('touchmove', 200);
+  expect(progress).toHaveBeenLastCalledWith(0);
+  touch('touchend', 0, 0);
+  expect(release).toHaveBeenLastCalledWith(false);
 
   win.scrollY = 0;
   touch('touchstart', 0);
@@ -213,4 +235,19 @@ it('keeps the spinner until the screen has loaded, within limits', () => {
   afterLoad(() => false, cancelled)();
   vi.advanceTimersByTime(6000);
   expect(cancelled).not.toHaveBeenCalled();
+});
+
+it('hands the spin start to the reloaded page once', () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => store.delete(key),
+  });
+  const startedAt = Date.now() - 500;
+  markPullReload(startedAt);
+  expect(resumingPullReload()).toBe(startedAt);
+  // Read once per page; the mark itself is consumed.
+  expect(resumingPullReload()).toBe(startedAt);
+  expect(store.size).toBe(0);
 });

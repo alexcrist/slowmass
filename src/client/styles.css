@@ -4026,6 +4026,11 @@ html {
     animation:
       pull-to-reload-spin 1400ms cubic-bezier(0.33, 0, 0.67, 0.33),
       pull-to-reload-spin 700ms linear 1400ms infinite;
+    /* A page reloaded by a pull starts partway through, matching where the
+       previous page's spinner would be by now. */
+    animation-delay:
+      calc(-1 * var(--pull-spin-elapsed, 0ms)),
+      calc(1400ms - var(--pull-spin-elapsed, 0ms));
   }
 }
 @keyframes pull-to-reload-spin {

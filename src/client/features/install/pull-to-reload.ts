@@ -24,26 +24,43 @@ export type PullGesture = {
 };
 
 export function pullGesture(threshold = PULL_THRESHOLD): PullGesture {
+  // Armed: this touch may pull. Anchored: the page is at its top and finger
+  // travel from the anchor counts. Scrolling into the page drops the anchor;
+  // coming back to the top in the same touch sets a new one, so a pull can
+  // begin, end, and begin again within one touch.
   let armed = false;
+  let anchored = false;
   let originX = 0;
   let originY = 0;
   let distance = 0;
   let resumed = 0;
   return {
     start(x, y, scrollY, blocked, resume = 0) {
-      armed = !blocked && scrollY <= 0;
+      armed = !blocked;
+      anchored = armed && scrollY <= 0;
       originX = x;
       originY = y;
-      resumed = armed ? Math.min(1, Math.max(0, resume)) * threshold : 0;
+      resumed = anchored ? Math.min(1, Math.max(0, resume)) * threshold : 0;
       distance = resumed;
       return armed;
     },
     move(x, y, scrollY) {
       if (!armed) return 0;
+      if (scrollY > 0) {
+        anchored = false;
+        distance = 0;
+        return 0;
+      }
+      if (!anchored) {
+        anchored = true;
+        originX = x;
+        originY = y;
+        resumed = 0;
+      }
       const down = y - originY;
       const across = Math.abs(x - originX);
-      // Scrolling into the page, or a sideways swipe, ends the pull.
-      if (scrollY > 0 || (across > 24 && across > down)) {
+      // A sideways swipe is not a pull; it ends this touch's pull for good.
+      if (across > 24 && across > down) {
         armed = false;
         distance = 0;
         return 0;
@@ -52,13 +69,15 @@ export function pullGesture(threshold = PULL_THRESHOLD): PullGesture {
       return Math.min(1, distance / threshold);
     },
     end() {
-      const reload = armed && distance >= threshold;
+      const reload = armed && anchored && distance >= threshold;
       armed = false;
+      anchored = false;
       distance = 0;
       return reload;
     },
     cancel() {
       armed = false;
+      anchored = false;
       distance = 0;
     },
   };
@@ -131,14 +150,9 @@ export function watchPullToReload(indicator: PullIndicator) {
   };
   const start = (event: TouchEvent) => {
     const touch = event.touches[0];
-    // Cheap check first: only touches that begin at the top are considered.
-    if (
-      event.touches.length !== 1 ||
-      !touch ||
-      window.scrollY > 0 ||
-      indicator.busy()
-    )
-      return;
+    // A touch that starts scrolled down can still become a pull once it
+    // brings the page back to the top.
+    if (event.touches.length !== 1 || !touch || indicator.busy()) return;
     if (
       !gesture.start(
         touch.clientX,
@@ -149,7 +163,6 @@ export function watchPullToReload(indicator: PullIndicator) {
       )
     )
       return;
-    // Follow the finger only while a pull is possible.
     stop();
     window.addEventListener('touchmove', move, { passive: true });
     window.addEventListener('touchend', end, { passive: true });
@@ -189,29 +202,31 @@ export function afterLoad(
   return () => clearInterval(timer);
 }
 
-// Marks a reload as started by a pull, so the reloaded page continues the
-// spinner. The mark is read once per page and expires quickly, so an
-// unrelated later reload never shows it.
+// Marks a reload as started by a pull, recording when the spinner started,
+// so the reloaded page continues the spin where it would be by then instead
+// of restarting it. The mark is read once per page and expires quickly, so
+// an unrelated later reload never shows it.
 const RELOAD_MARK = 'slowmass:pull-to-reload';
 const RELOAD_MARK_MS = 15_000;
-let resumed: boolean | undefined;
+let resumed: number | null | undefined;
 
-export function markPullReload() {
+export function markPullReload(spinStartedAt: number) {
   try {
-    sessionStorage.setItem(RELOAD_MARK, String(Date.now()));
+    sessionStorage.setItem(RELOAD_MARK, String(spinStartedAt));
   } catch {
     // Storage unavailable: the reload still happens, without the spinner.
   }
 }
 
+// Returns when the spinner started on the page that reloaded, or null.
 export function resumingPullReload() {
   if (resumed !== undefined) return resumed;
   try {
     const at = Number(sessionStorage.getItem(RELOAD_MARK));
     sessionStorage.removeItem(RELOAD_MARK);
-    resumed = at > 0 && Date.now() - at < RELOAD_MARK_MS;
+    resumed = at > 0 && Date.now() - at < RELOAD_MARK_MS ? at : null;
   } catch {
-    resumed = false;
+    resumed = null;
   }
   return resumed;
 }

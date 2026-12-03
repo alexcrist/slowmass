@@ -7,13 +7,11 @@ import {
   watchPullToReload,
 } from './pull-to-reload';
 
-// One whole turn, so a completed pull leaves the arrow at 12 o'clock and the
-// spinner continues from that pose. It eases in and out along the pull:
-// slow at first, fastest midway, slowing as it reaches the top.
+// A turn and a half at a steady rate over the pull, starting from 6
+// o'clock so a completed pull leaves the arrow at 12 o'clock, the pose the
+// spinner starts from.
 function windUp(progress: number) {
-  const eased =
-    progress < 0.5 ? 4 * progress ** 3 : 1 - (2 - 2 * progress) ** 3 / 2;
-  return eased * 360;
+  return -180 + progress * 540;
 }
 // How long the arrow visibly turns into a spinner before the page reloads.
 const MORPH_MS = 400;
@@ -34,9 +32,15 @@ type Phase = 'idle' | 'refreshing' | 'leaving';
 // shows this.
 export function PullToReload() {
   const indicator = useRef<HTMLDivElement>(null);
-  const [phase, setPhase] = useState<Phase>(() =>
-    installedOnIos() && resumingPullReload() ? 'refreshing' : 'idle',
+  // On a page reloaded by a pull, how long the spinner has already run.
+  const [resumedSpin] = useState(() => {
+    const at = installedOnIos() ? resumingPullReload() : null;
+    return at === null ? null : Math.max(0, Date.now() - at);
+  });
+  const [phase, setPhase] = useState<Phase>(
+    resumedSpin === null ? 'idle' : 'refreshing',
   );
+  const spinStartedAt = useRef(0);
   const busy = useRef(phase !== 'idle');
   const shown = useRef(0);
   const reloadHere = useRef(false);
@@ -51,7 +55,7 @@ export function PullToReload() {
       '--pull-drop',
       `${Math.min(0, gap - REST_GAP)}px`,
     );
-    element.style.opacity = String(Math.min(1, progress * 1.5));
+    element.style.opacity = String(Math.min(1, progress * 3));
     element.style.setProperty('--pull-turn', `${windUp(progress)}deg`);
     element.toggleAttribute('data-ready', progress >= 1);
   }
@@ -85,6 +89,7 @@ export function PullToReload() {
         draw(1);
         busy.current = true;
         reloadHere.current = true;
+        spinStartedAt.current = Date.now();
         setPhase('refreshing');
       },
     });
@@ -101,13 +106,24 @@ export function PullToReload() {
       'data-pull-refreshing',
       phase === 'refreshing',
     );
+    if (phase === 'idle')
+      indicator.current?.style.removeProperty('--pull-spin-elapsed');
   }, [phase]);
+
+  // A reloaded page picks the spin up where the previous page's would be.
+  useLayoutEffect(() => {
+    if (resumedSpin !== null)
+      indicator.current?.style.setProperty(
+        '--pull-spin-elapsed',
+        `${resumedSpin}ms`,
+      );
+  }, [resumedSpin]);
 
   useEffect(() => {
     busy.current = phase !== 'idle';
     if (phase === 'refreshing' && reloadHere.current) {
       const timer = setTimeout(() => {
-        markPullReload();
+        markPullReload(spinStartedAt.current);
         location.reload();
       }, MORPH_MS);
       return () => clearTimeout(timer);
