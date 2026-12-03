@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   afterLoad,
   installedOnIos,
@@ -19,13 +19,17 @@ function windUp(progress: number) {
 const MORPH_MS = 400;
 const RETURN_MS = 220;
 const LEAVE_MS = 250;
+// How far iOS's rubber band must open before the indicator, resting above
+// the header, has room; until then it rides down in the gap, so it never
+// overlaps the header's wordmark or icons.
+const REST_GAP = 38;
 
 type Phase = 'idle' | 'refreshing' | 'leaving';
 
 // The installed iPhone/iPad app has no reload control, so pulling down from
 // the top reloads the whole app, picking up a new version too. On release the
 // arrow becomes a spinner that stays up through the reload until the new
-// page's screen has loaded. Android's installed app keeps Chrome's own
+// page's screen has loaded, while the header is held down below it. Android's installed app keeps Chrome's own
 // pull-to-refresh, and browser tabs keep their reload button, so neither
 // shows this.
 export function PullToReload() {
@@ -42,6 +46,11 @@ export function PullToReload() {
     shown.current = progress;
     const element = indicator.current;
     if (!element) return;
+    const gap = Math.max(0, -window.scrollY);
+    element.style.setProperty(
+      '--pull-drop',
+      `${Math.min(0, gap - REST_GAP)}px`,
+    );
     element.style.opacity = String(Math.min(1, progress * 1.5));
     element.style.setProperty('--pull-turn', `${windUp(progress)}deg`);
     element.toggleAttribute('data-ready', progress >= 1);
@@ -84,6 +93,15 @@ export function PullToReload() {
       stop();
     };
   }, []);
+
+  // Before paint, so a reloaded page never shows its header under the
+  // spinner first.
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute(
+      'data-pull-refreshing',
+      phase === 'refreshing',
+    );
+  }, [phase]);
 
   useEffect(() => {
     busy.current = phase !== 'idle';

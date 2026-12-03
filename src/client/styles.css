@@ -888,6 +888,11 @@ a.notification-person:hover {
 @media (display-mode: standalone) {
   .masthead {
     padding-top: calc(env(safe-area-inset-top) + 10px);
+    transition: padding-top 300ms ease-out;
+  }
+  /* Room for the pull-to-reload spinner above the header while it spins. */
+  [data-pull-refreshing] .masthead {
+    padding-top: calc(env(safe-area-inset-top) + 50px);
   }
 }
 
@@ -3956,11 +3961,13 @@ html {
 /* Installed iPhone/iPad app: pull down from the top to reload. The indicator
    sits in the gap iOS's rubber band opens above the page. On release the
    arrowhead fades and the remaining arc eases into a spin, staying up through
-   the reload until the new screen has loaded. */
+   the reload until the new screen has loaded. While pulling it rides down in
+   the opening gap (--pull-drop), never lower than the header; while it spins
+   the header is held below it. */
 .pull-to-reload {
   position: fixed;
   z-index: 30;
-  top: calc(env(safe-area-inset-top) + 12px);
+  top: calc(env(safe-area-inset-top) + 8px);
   left: 50%;
   width: 32px;
   height: 32px;
@@ -3973,6 +3980,11 @@ html {
   color: var(--muted);
   opacity: 0;
   pointer-events: none;
+  translate: 0 var(--pull-drop, 0px);
+}
+.pull-to-reload[data-refreshing],
+.pull-to-reload[data-leaving] {
+  translate: none;
 }
 .pull-to-reload svg {
   width: 18px;

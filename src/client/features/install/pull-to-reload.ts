@@ -3,7 +3,7 @@
 // scrolling: every listener is passive and nothing calls preventDefault.
 
 // Finger travel past the top that reloads on release.
-export const PULL_THRESHOLD = 96;
+export const PULL_THRESHOLD = 150;
 
 export type PullGesture = {
   // Returns whether this touch could become a pull. `resume` is the progress
