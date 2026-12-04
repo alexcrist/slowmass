@@ -7,34 +7,32 @@ const rect = (top: number, bottom: number, left = 100, right = 600) => ({
   left,
   right,
 });
+// The page scroller spans `area`; on phones it ends above the navigation.
 function setup({
   bottom = 850,
   buttonTop = 400,
-  nav = null,
+  area = { top: 0, bottom: 800 },
   reduced = true,
-  offsetTop = 0,
 }: {
   bottom?: number;
   buttonTop?: number;
-  nav?: ReturnType<typeof rect> | null;
+  area?: { top: number; bottom: number };
   reduced?: boolean;
-  offsetTop?: number;
 } = {}) {
   const scrollTo = vi.fn();
   const listeners = new Map<string, () => void>();
   vi.stubGlobal('window', {
-    innerHeight: 800,
-    scrollY: 100,
-    visualViewport: { offsetTop, height: 800 - offsetTop },
-    scrollTo,
     matchMedia: () => ({ matches: reduced }),
     addEventListener: (name: string, callback: () => void) =>
       listeners.set(name, callback),
     removeEventListener: (name: string) => listeners.delete(name),
   });
-  vi.stubGlobal('document', {
-    querySelector: () => nav && { getBoundingClientRect: () => nav },
-  });
+  const scroller = {
+    scrollTop: 100,
+    scrollTo,
+    getBoundingClientRect: () => area,
+  };
+  vi.stubGlobal('document', { querySelector: () => scroller });
   const button = {
     getBoundingClientRect: () => rect(buttonTop, buttonTop + 44),
   } as Element;
@@ -57,18 +55,13 @@ it('leaves an input with sufficient padding alone', () => {
   test.run();
   expect(test.scrollTo).not.toHaveBeenCalled();
 });
-it('reveals the full composer with 16px above the mobile navigation', () => {
-  const test = setup({ nav: rect(720, 800, 0, 700) });
+it('reveals the full composer with 16px above the end of the page scroller', () => {
+  const test = setup({ area: { top: 0, bottom: 720 } });
   test.run();
   expect(test.scrollTo).toHaveBeenCalledWith({ top: 246, behavior: 'instant' });
 });
-it('ignores the desktop sidebar', () => {
-  const test = setup({ nav: rect(0, 800, 0, 72) });
-  test.run();
-  expect(test.scrollTo).toHaveBeenCalledWith({ top: 166, behavior: 'instant' });
-});
-it('caps long threads at the button, including a visual viewport offset', () => {
-  const test = setup({ bottom: 1800, offsetTop: 30 });
+it('caps long threads at the button, below the top of the page scroller', () => {
+  const test = setup({ bottom: 1800, area: { top: 30, bottom: 800 } });
   test.run();
   expect(test.scrollTo).toHaveBeenCalledWith({ top: 454, behavior: 'instant' });
 });

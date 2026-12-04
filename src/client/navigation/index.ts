@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 import { restoreScroll } from './scroll-restoration';
+import { pageScrollTop } from '../ui/page-frame';
 export function postHref(id: string) {
   return `#post/${encodeURIComponent(id)}`;
 }
@@ -44,7 +45,7 @@ export function useRoute() {
     if (next === current.current) return;
     stopRestoring.current?.();
     positions.current.delete(current.current);
-    positions.current.set(current.current, window.scrollY);
+    positions.current.set(current.current, pageScrollTop());
     if (positions.current.size > 50)
       positions.current.delete(positions.current.keys().next().value!);
     current.current = next;

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { pageScrollTop } from '../../ui/page-frame';
 import {
   afterLoad,
   installedOnIos,
@@ -50,7 +51,7 @@ export function PullToReload() {
     shown.current = progress;
     const element = indicator.current;
     if (!element) return;
-    const gap = Math.max(0, -window.scrollY);
+    const gap = Math.max(0, -pageScrollTop());
     element.style.setProperty(
       '--pull-drop',
       `${Math.min(0, gap - REST_GAP)}px`,

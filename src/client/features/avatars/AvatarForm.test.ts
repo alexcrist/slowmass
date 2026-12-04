@@ -37,7 +37,10 @@ async function setup() {
     return 1;
   });
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  vi.stubGlobal('document', { createElement: () => canvas });
+  vi.stubGlobal('document', {
+    createElement: () => canvas,
+    querySelector: () => null,
+  });
   await act(async () => {
     renderer = create(
       createElement(AvatarForm, {

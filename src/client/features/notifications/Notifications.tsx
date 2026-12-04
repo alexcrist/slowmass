@@ -8,6 +8,7 @@ import { useScrollPages } from '../../navigation/useScrollPages';
 import { useReadActivity } from './useReadActivity';
 import { activityPagePath } from './paths';
 import { avatarSrc } from '../../ui/avatar';
+import { scrollPageTo } from '../../ui/page-frame';
 type Item = {
   key: string;
   version: number;
@@ -213,7 +214,7 @@ export function Notifications({
               setError('');
               setStale(false);
               reload(1);
-              window.scrollTo({ top: 0, behavior: 'instant' });
+              scrollPageTo(0);
             }}
           >
             Latest

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { forget, remember, remembered } from '../api/memory';
+import { pageScroller } from '../ui/page-frame';
 
 type Page<T> = { items: T[]; next: string | null };
 // Reload the first `depth` pages as one cursor chain, or append the page after
@@ -151,7 +152,8 @@ export function useScrollPages<T>({
   }, [pages]);
   const depth = pages?.length ?? history.length;
   const after = loading || loadError ? null : pages?.at(-1)?.next;
-  // Fetch the next page once the end of the list nears the viewport, or the
+  // Fetch the next page once the end of the list nears the bottom of the page
+  // scroller, or the
   // bottom of an enclosing dialog, which scrolls on its own. A fresh observer
   // per loaded page reports immediately, so short lists keep filling.
   useEffect(() => {
@@ -168,7 +170,10 @@ export function useScrollPages<T>({
         observer.disconnect();
         setRequest({ after });
       },
-      { root: sentinel.closest('dialog'), rootMargin: '0px 0px 600px 0px' },
+      {
+        root: sentinel.closest('dialog') ?? pageScroller(),
+        rootMargin: '0px 0px 600px 0px',
+      },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();

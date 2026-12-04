@@ -11,6 +11,7 @@ import { clearLocalPush } from '../push';
 import { loadStartup, type Bootstrap } from './startup';
 import { currentRoute, normalizeEventPath } from '../../navigation';
 import { SIGN_IN_LINK_HOURS } from '../../../shared/sign-in';
+import { followVisibleViewport } from '../../ui/page-frame';
 
 const auth = createAuthClient({ plugins: [magicLinkClient()] });
 type State = 'loading' | 'ready' | 'unavailable' | 'error';
@@ -101,6 +102,15 @@ export function Welcome() {
   const [member, setMember] = useState<Bootstrap | null>(null);
   // Member screens place their header controls here.
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  // The phone navigation sits here, below the page scroller.
+  const [navigationSlot, setNavigationSlot] = useState<HTMLElement | null>(
+    null,
+  );
+  const frame = useRef<HTMLElement>(null);
+  useLayoutEffect(
+    () => (frame.current ? followVisibleViewport(frame.current) : undefined),
+    [],
+  );
   const name = member?.user?.name ?? null;
   const memberId = member?.user?.id;
 
@@ -360,228 +370,233 @@ export function Welcome() {
 
   return (
     <main
+      ref={frame}
       className={`welcome ${name !== null ? 'member-shell' : 'guest-shell'}${state !== 'ready' ? ' startup-shell' : ''}${signedOut && checked?.preview ? ' event-preview-shell' : ''}`}
     >
-      <header className="masthead">
-        <a className="site-name" href="/" aria-label="slowmass home">
-          slowmass
-        </a>
-        <div className="masthead-actions" ref={setHeaderSlot} />
-      </header>
-      <section
-        className="account-section"
-        aria-label={
-          state !== 'ready'
-            ? 'slowmass'
-            : name !== null
-              ? 'Your account'
-              : 'Sign in'
-        }
-      >
-        {state === 'ready' &&
-          name === null &&
-          (link?.kind === 'event' && checked !== null ? (
-            <>
-              {checked?.preview ? (
-                <EventPreview
-                  key={link.token}
-                  token={link.token}
-                  preview={checked.preview}
-                />
-              ) : (
-                <h1>You’re invited to an event</h1>
-              )}
-              {!sent && (
-                <div className="event-preview-intro">
+      <div className="page-scroller" data-page-scroller>
+        <header className="masthead">
+          <a className="site-name" href="/" aria-label="slowmass home">
+            slowmass
+          </a>
+          <div className="masthead-actions" ref={setHeaderSlot} />
+        </header>
+        <section
+          className="account-section"
+          aria-label={
+            state !== 'ready'
+              ? 'slowmass'
+              : name !== null
+                ? 'Your account'
+                : 'Sign in'
+          }
+        >
+          {state === 'ready' &&
+            name === null &&
+            (link?.kind === 'event' && checked !== null ? (
+              <>
+                {checked?.preview ? (
+                  <EventPreview
+                    key={link.token}
+                    token={link.token}
+                    preview={checked.preview}
+                  />
+                ) : (
+                  <h1>You’re invited to an event</h1>
+                )}
+                {!sent && (
+                  <div className="event-preview-intro">
+                    <p className="status-copy">
+                      {checked?.open === false
+                        ? 'This event isn’t taking new members. If you already use slowmass, sign in to see the details.'
+                        : googleAvailable
+                          ? 'Sign in to see details and RSVP.'
+                          : 'Enter your email to see details and RSVP.'}
+                    </p>
+                    {checked?.open && !googleAvailable && (
+                      <p className="status-copy">We’ll send a sign-in link.</p>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : link?.kind === 'invite' && checked !== null ? (
+              <>
+                <h1>You’re invited to slowmass</h1>
+                {!sent && (
                   <p className="status-copy">
-                    {checked?.open === false
-                      ? 'This event isn’t taking new members. If you already use slowmass, sign in to see the details.'
-                      : googleAvailable
-                        ? 'Sign in to see details and RSVP.'
-                        : 'Enter your email to see details and RSVP.'}
+                    {googleAvailable
+                      ? 'Choose how to sign in to join.'
+                      : 'Enter your email to join. We’ll send a sign-in link.'}
                   </p>
-                  {checked?.open && !googleAvailable && (
-                    <p className="status-copy">We’ll send a sign-in link.</p>
-                  )}
-                </div>
-              )}
-            </>
-          ) : link?.kind === 'invite' && checked !== null ? (
-            <>
-              <h1>You’re invited to slowmass</h1>
-              {!sent && (
-                <p className="status-copy">
-                  {googleAvailable
-                    ? 'Choose how to sign in to join.'
-                    : 'Enter your email to join. We’ll send a sign-in link.'}
-                </p>
-              )}
-            </>
-          ) : (
-            <>
-              <h1>Welcome to slowmass</h1>
-              {!sent && (
-                <p className="status-copy">
-                  {link?.kind === 'event'
-                    ? 'This event link isn’t available. The event may have ended, or the link may no longer work.'
-                    : link
-                      ? 'This invite link isn’t available. It may have expired; ask your friend for a new one. Members can sign in below.'
-                      : googleAvailable
-                        ? 'New here? Ask a member to text you an invite link.'
-                        : 'Sign in with your email. New here? Ask a member to text you an invite link.'}
-                </p>
-              )}
-            </>
-          ))}
-        <div className="sign-in-area">
-          {state === 'ready' && message && (
-            <p className="error-message" role="alert">
-              {message}
-            </p>
-          )}
-          {state === 'loading' ? (
-            <p role="status" className="loading-status">
-              Loading slowmass…
-            </p>
-          ) : state === 'error' || state === 'unavailable' ? (
-            <div>
-              <p role="alert">
-                {state === 'error'
-                  ? 'We couldn’t load slowmass. Please try again.'
-                  : 'slowmass is temporarily unavailable. Please try again.'}
+                )}
+              </>
+            ) : (
+              <>
+                <h1>Welcome to slowmass</h1>
+                {!sent && (
+                  <p className="status-copy">
+                    {link?.kind === 'event'
+                      ? 'This event link isn’t available. The event may have ended, or the link may no longer work.'
+                      : link
+                        ? 'This invite link isn’t available. It may have expired; ask your friend for a new one. Members can sign in below.'
+                        : googleAvailable
+                          ? 'New here? Ask a member to text you an invite link.'
+                          : 'Sign in with your email. New here? Ask a member to text you an invite link.'}
+                  </p>
+                )}
+              </>
+            ))}
+          <div className="sign-in-area">
+            {state === 'ready' && message && (
+              <p className="error-message" role="alert">
+                {message}
               </p>
-              <button onClick={retry}>Try again</button>
-            </div>
-          ) : member?.user ? (
-            <MemberApp
-              key={member.user.id}
-              initialProfile={member.profile}
-              deviceSetup={{
-                pending: member.deviceSetupPending === true,
-                pushSubscribed: member.pushSubscribed === true,
-              }}
-              headerSlot={headerSlot}
-              onSignOut={() => void signOut()}
-              signingOut={busy}
-            />
-          ) : sent ? (
-            <div>
-              <h2 ref={confirmationHeading} tabIndex={-1}>
-                Open the sign-in link in your email.
-              </h2>
-              <p className="status-copy">
-                Check <strong>{email.trim().toLowerCase()}</strong>, including
-                spam. The link works once and expires in {SIGN_IN_LINK_HOURS}{' '}
-                hours.
+            )}
+            {state === 'loading' ? (
+              <p role="status" className="loading-status">
+                Loading slowmass…
               </p>
-              <button
-                type="button"
-                className="text-button"
-                disabled={busy}
-                onClick={() => void requestSignIn()}
-              >
-                {busy ? 'Sending…' : 'Send a new link'}
-              </button>
-              {resendStatus && <p role="status">{resendStatus}</p>}
-              {checking && <p role="status">Checking sign-in…</p>}
-              {loginError && (
+            ) : state === 'error' || state === 'unavailable' ? (
+              <div>
+                <p role="alert">
+                  {state === 'error'
+                    ? 'We couldn’t load slowmass. Please try again.'
+                    : 'slowmass is temporarily unavailable. Please try again.'}
+                </p>
+                <button onClick={retry}>Try again</button>
+              </div>
+            ) : member?.user ? (
+              <MemberApp
+                key={member.user.id}
+                initialProfile={member.profile}
+                deviceSetup={{
+                  pending: member.deviceSetupPending === true,
+                  pushSubscribed: member.pushSubscribed === true,
+                }}
+                headerSlot={headerSlot}
+                navigationSlot={navigationSlot}
+                onSignOut={() => void signOut()}
+                signingOut={busy}
+              />
+            ) : sent ? (
+              <div>
+                <h2 ref={confirmationHeading} tabIndex={-1}>
+                  Open the sign-in link in your email.
+                </h2>
+                <p className="status-copy">
+                  Check <strong>{email.trim().toLowerCase()}</strong>, including
+                  spam. The link works once and expires in {SIGN_IN_LINK_HOURS}{' '}
+                  hours.
+                </p>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => void requestSignIn()}
+                >
+                  {busy ? 'Sending…' : 'Send a new link'}
+                </button>
+                {resendStatus && <p role="status">{resendStatus}</p>}
+                {checking && <p role="status">Checking sign-in…</p>}
+                {loginError && (
+                  <div>
+                    <p className="error-message" role="alert">
+                      Couldn’t check sign-in. Please try again.
+                    </p>
+                    <button
+                      className="text-button"
+                      onClick={() => setLoginAttempt((value) => value + 1)}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : link && checked === undefined ? (
+              linkError ? (
                 <div>
-                  <p className="error-message" role="alert">
-                    Couldn’t check sign-in. Please try again.
-                  </p>
+                  <p role="alert">{`Could not check this ${link.kind} link.`}</p>
                   <button
-                    className="text-button"
-                    onClick={() => setLoginAttempt((value) => value + 1)}
+                    onClick={() => {
+                      setLinkError(false);
+                      setLinkAttempt((value) => value + 1);
+                    }}
                   >
                     Try again
                   </button>
                 </div>
-              )}
-            </div>
-          ) : link && checked === undefined ? (
-            linkError ? (
-              <div>
-                <p role="alert">{`Could not check this ${link.kind} link.`}</p>
-                <button
-                  onClick={() => {
-                    setLinkError(false);
-                    setLinkAttempt((value) => value + 1);
-                  }}
-                >
-                  Try again
-                </button>
-              </div>
+              ) : (
+                <p role="status">{`Checking this ${link.kind} link…`}</p>
+              )
             ) : (
-              <p role="status">{`Checking this ${link.kind} link…`}</p>
-            )
-          ) : (
-            <>
-              <form
-                onSubmit={(submit) => {
-                  submit.preventDefault();
-                  void requestSignIn();
-                }}
-                aria-busy={busy}
-              >
-                <label className="field-label" htmlFor="email">
-                  Your email
-                </label>
-                <div className={failedLink ? undefined : 'joined-field'}>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    maxLength={254}
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
-                    disabled={busy}
-                  />
-                  {!failedLink && (
-                    <LoginSubmit
-                      label={
-                        busy && !googleBusy
-                          ? 'Requesting your link…'
-                          : 'Send sign-in link'
-                      }
-                      busy={busy}
+              <>
+                <form
+                  onSubmit={(submit) => {
+                    submit.preventDefault();
+                    void requestSignIn();
+                  }}
+                  aria-busy={busy}
+                >
+                  <label className="field-label" htmlFor="email">
+                    Your email
+                  </label>
+                  <div className={failedLink ? undefined : 'joined-field'}>
+                    <input
+                      id="email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      maxLength={254}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      disabled={busy}
                     />
+                    {!failedLink && (
+                      <LoginSubmit
+                        label={
+                          busy && !googleBusy
+                            ? 'Requesting your link…'
+                            : 'Send sign-in link'
+                        }
+                        busy={busy}
+                      />
+                    )}
+                  </div>
+                  {failedLink && (
+                    <button
+                      type="submit"
+                      className="primary-button"
+                      disabled={busy}
+                    >
+                      {busy ? 'Sending…' : 'Send a new link'}
+                    </button>
                   )}
-                </div>
-                {failedLink && (
-                  <button
-                    type="submit"
-                    className="primary-button"
+                  {busy && !googleBusy && (
+                    <p className="visually-hidden" role="status">
+                      Requesting your link…
+                    </p>
+                  )}
+                </form>
+                {googleAvailable && (
+                  <GoogleSignIn
+                    busy={googleBusy}
                     disabled={busy}
-                  >
-                    {busy ? 'Sending…' : 'Send a new link'}
-                  </button>
+                    onClick={() => void requestGoogleSignIn()}
+                  />
                 )}
-                {busy && !googleBusy && (
-                  <p className="visually-hidden" role="status">
-                    Requesting your link…
-                  </p>
-                )}
-              </form>
-              {googleAvailable && (
-                <GoogleSignIn
-                  busy={googleBusy}
-                  disabled={busy}
-                  onClick={() => void requestGoogleSignIn()}
-                />
-              )}
-            </>
-          )}
-          {name === null && state === 'ready' && <PasteLoginLink />}
-        </div>
-      </section>
-      {name === null && (
-        <footer className="welcome-footer">
-          <p>Share photos and organize events with friends.</p>
-          <a href="/privacy/">Privacy</a>
-        </footer>
-      )}
+              </>
+            )}
+            {name === null && state === 'ready' && <PasteLoginLink />}
+          </div>
+        </section>
+        {name === null && (
+          <footer className="welcome-footer">
+            <p>Share photos and organize events with friends.</p>
+            <a href="/privacy/">Privacy</a>
+          </footer>
+        )}
+      </div>
+      <div className="navigation-slot" ref={setNavigationSlot} />
     </main>
   );
 }

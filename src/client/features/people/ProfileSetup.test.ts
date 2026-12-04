@@ -13,7 +13,7 @@ const photo = {
 let renderer: ReactTestRenderer;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('document', {});
+  vi.stubGlobal('document', { querySelector: () => null });
   mockUploads((path, options) => fetch(path, options));
 });
 afterEach(async () => {

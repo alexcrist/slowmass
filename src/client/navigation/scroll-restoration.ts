@@ -1,11 +1,13 @@
+import { pageContent, scrollPageTo } from '../ui/page-frame';
+
 // Content is reauthorized on return. Keep the saved offset while asynchronous
 // lists and images rebuild the page, without fighting any new user input.
 export function restoreScroll(top: number) {
-  const move = () => window.scrollTo({ top, behavior: 'instant' });
+  const move = () => scrollPageTo(top);
   move();
   if (top <= 0) return () => {};
   const observer = new ResizeObserver(move);
-  observer.observe(document.body);
+  for (const element of pageContent()) observer.observe(element);
   const stop = () => {
     observer.disconnect();
     clearTimeout(timeout);

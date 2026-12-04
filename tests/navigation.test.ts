@@ -43,6 +43,7 @@ it('opens event share paths and keeps hash navigation and Back/Forward on the ri
   const events = new EventTarget();
   vi.stubGlobal('location', address);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('document', { querySelector: () => null });
   vi.stubGlobal('window', {
     scrollY: 0,
     history: {
@@ -110,6 +111,7 @@ it('unmounts edit forms across repeated feed/profile/settings navigation without
     visibilityState: 'visible',
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
+    querySelector: () => null,
   });
   const errors = vi.spyOn(console, 'error');
   await act(async () => {
@@ -163,17 +165,21 @@ it('restores route offsets on Back/Forward and app links and ignores duplicate e
       disconnect = disconnect;
     },
   );
-  vi.stubGlobal('document', { body: {} });
+  // The app frame's page scroller holds the scroll position.
+  const scroller = {
+    scrollTop: 0,
+    children: [],
+    scrollTo: vi.fn(({ top }: { top: number }) => {
+      scroller.scrollTop = top;
+    }),
+  };
+  vi.stubGlobal('document', { querySelector: () => scroller });
   vi.stubGlobal('location', address);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const win = {
-    scrollY: 0,
     history: { scrollRestoration: 'auto' },
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
-    scrollTo: vi.fn(({ top }: { top: number }) => {
-      win.scrollY = top;
-    }),
   };
   vi.stubGlobal('window', win);
   function Route() {
@@ -191,16 +197,16 @@ it('restores route offsets on Back/Forward and app links and ignores duplicate e
       events.dispatchEvent(new Event('hashchange'));
     });
   }
-  win.scrollY = 1800;
+  scroller.scrollTop = 1800;
   await go('#post/one');
-  expect(win.scrollY).toBe(0);
-  win.scrollY = 450;
+  expect(scroller.scrollTop).toBe(0);
+  scroller.scrollTop = 450;
   await go('#feed', true);
-  expect(win.scrollY).toBe(1800);
+  expect(scroller.scrollTop).toBe(1800);
   await go('#post/one', true);
-  expect(win.scrollY).toBe(450);
+  expect(scroller.scrollTop).toBe(450);
   await go('#feed');
-  expect(win.scrollY).toBe(1800);
+  expect(scroller.scrollTop).toBe(1800);
   await act(async () => renderer!.unmount());
   renderer = undefined;
   expect(win.history.scrollRestoration).toBe('auto');

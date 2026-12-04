@@ -3,6 +3,7 @@ import {
   PULL_THRESHOLD,
   afterLoad,
   markPullReload,
+  pullBlocked,
   pullGesture,
   resumingPullReload,
   watchPullToReload,
@@ -100,8 +101,9 @@ it('stops a pull that turns into scrolling or a sideways swipe', () => {
 it('binds passively, follows the finger only during a pull, and cleans up', () => {
   const target = new EventTarget();
   const added = vi.fn();
+  // The app frame's page scroller, whose rubber band the gesture reads.
+  const page = { scrollTop: 0 };
   const win = {
-    scrollY: 0,
     addEventListener: (
       type: string,
       listener: EventListener,
@@ -117,7 +119,8 @@ it('binds passively, follows the finger only during a pull, and cleans up', () =
   vi.stubGlobal('Element', class {});
   vi.stubGlobal('HTMLElement', class {});
   vi.stubGlobal('document', {
-    querySelector: () => null,
+    querySelector: (selector: string) =>
+      selector === '[data-page-scroller]' ? page : null,
     activeElement: null,
     documentElement: null,
   });
@@ -147,17 +150,17 @@ it('binds passively, follows the finger only during a pull, and cleans up', () =
   expect(added).toHaveBeenCalledTimes(1);
 
   // Scrolled down: moves report nothing until the page is back at the top.
-  win.scrollY = 300;
+  page.scrollTop = 300;
   touch('touchstart', 0);
   touch('touchmove', 200);
   expect(progress).toHaveBeenLastCalledWith(0);
   touch('touchend', 0, 0);
   expect(release).toHaveBeenLastCalledWith(false);
 
-  win.scrollY = 0;
+  page.scrollTop = 0;
   touch('touchstart', 0);
   expect(added).toHaveBeenCalledWith('touchmove', { passive: true });
-  win.scrollY = -50;
+  page.scrollTop = -50;
   touch('touchmove', PULL_THRESHOLD + 10);
   expect(progress).toHaveBeenLastCalledWith(1);
   touch('touchend', 0, 0);
@@ -184,7 +187,7 @@ it('binds passively, follows the finger only during a pull, and cleans up', () =
   shown = 0;
 
   // A second finger cancels the pull.
-  win.scrollY = 0;
+  page.scrollTop = 0;
   touch('touchstart', 0);
   touch('touchmove', PULL_THRESHOLD + 10, 2);
   expect(release).toHaveBeenLastCalledWith(false);
@@ -198,6 +201,32 @@ it('binds passively, follows the finger only during a pull, and cleans up', () =
   expect(reload()).toBe(1);
 });
 
+it('lets a pull start over a scrolled page but not over a scrolled inner list', () => {
+  class FakeElement extends EventTarget {
+    constructor(
+      public scrollTop: number,
+      public parentElement: FakeElement | null,
+    ) {
+      super();
+    }
+  }
+  vi.stubGlobal('Element', FakeElement);
+  vi.stubGlobal('HTMLElement', class {});
+  vi.stubGlobal('getComputedStyle', () => ({ touchAction: 'auto' }));
+  const root = new FakeElement(0, null);
+  const page = new FakeElement(300, root);
+  const list = new FakeElement(0, page);
+  const item = new FakeElement(0, list);
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) =>
+      selector === '[data-page-scroller]' ? page : null,
+    activeElement: null,
+    documentElement: root,
+  });
+  expect(pullBlocked(item)).toBe(false);
+  list.scrollTop = 40;
+  expect(pullBlocked(item)).toBe(true);
+});
 it('keeps the spinner until the screen has loaded, within limits', () => {
   vi.useFakeTimers();
   let loading = true;

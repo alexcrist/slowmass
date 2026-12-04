@@ -7,7 +7,11 @@ it('uses a native modal, blocks dismissal while saving, and restores scrolling a
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const trigger = { isConnected: true, focus: vi.fn() };
   const style = { overflow: 'auto' };
-  vi.stubGlobal('document', { activeElement: trigger, body: { style } });
+  // The app frame's page scroller is held still while the dialog is open.
+  vi.stubGlobal('document', {
+    activeElement: trigger,
+    querySelector: () => ({ style }),
+  });
   const node = { showModal: vi.fn(), close: vi.fn() };
   const onClose = vi.fn();
   let renderer!: ReturnType<typeof create>;
@@ -47,7 +51,7 @@ it.each(['panel', 'image'] as const)(
   'dismisses only a complete backdrop click, not content, padding, drags, cancelled gestures, or busy saves (%s)',
   async (appearance) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.stubGlobal('document', {});
+    vi.stubGlobal('document', { querySelector: () => null });
     const onClose = vi.fn();
     const target = {
       getBoundingClientRect: () => ({

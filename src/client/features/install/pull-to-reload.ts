@@ -1,6 +1,9 @@
+import { pageScroller, pageScrollTop } from '../../ui/page-frame';
+
 // Pull-to-reload for the installed iPhone/iPad app, which has no browser
-// reload control. It reads iOS's own top rubber band instead of taking over
-// scrolling: every listener is passive and nothing calls preventDefault.
+// reload control. It reads iOS's own top rubber band of the page scroller
+// instead of taking over scrolling: every listener is passive and nothing
+// calls preventDefault.
 
 // Finger travel past the top that reloads on release.
 export const PULL_THRESHOLD = 150;
@@ -85,7 +88,8 @@ export function pullGesture(threshold = PULL_THRESHOLD): PullGesture {
 
 // Pulls never start over a modal dialog, a focused text field (the keyboard
 // is up), a surface with its own drag handling, or an inner scroller that is
-// not at its top.
+// not at its top. The page scroller itself is read by the gesture, which
+// lets a touch that starts scrolled down become a pull at the top.
 export function pullBlocked(target: EventTarget | null) {
   if (document.querySelector('dialog[open]')) return true;
   const focused = document.activeElement;
@@ -98,9 +102,10 @@ export function pullBlocked(target: EventTarget | null) {
       focused instanceof HTMLSelectElement)
   )
     return true;
+  const page = pageScroller();
   for (
     let node = target instanceof Element ? target : null;
-    node && node !== document.documentElement;
+    node && node !== page && node !== document.documentElement;
     node = node.parentElement
   ) {
     if (node.scrollTop > 0) return true;
@@ -131,7 +136,7 @@ export function watchPullToReload(indicator: PullIndicator) {
     const touch = event.touches[0];
     if (!touch || event.touches.length > 1) return cancel();
     indicator.follow(
-      gesture.move(touch.clientX, touch.clientY, window.scrollY),
+      gesture.move(touch.clientX, touch.clientY, pageScrollTop()),
     );
   };
   const stop = () => {
@@ -157,7 +162,7 @@ export function watchPullToReload(indicator: PullIndicator) {
       !gesture.start(
         touch.clientX,
         touch.clientY,
-        window.scrollY,
+        pageScrollTop(),
         pullBlocked(event.target),
         indicator.shown(),
       )

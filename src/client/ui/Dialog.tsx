@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type MouseEvent,
 } from 'react';
+import { lockPageScroll } from './page-frame';
 
 export function Dialog({
   title,
@@ -39,13 +40,11 @@ export function Dialog({
   useEffect(() => {
     const dialog = ref.current;
     const trigger = document.activeElement as HTMLElement | null;
-    const style = document.body?.style;
-    const overflow = style?.overflow ?? '';
-    if (style) style.overflow = 'hidden';
+    const unlock = lockPageScroll();
     dialog?.showModal();
     return () => {
       dialog?.close();
-      if (style) style.overflow = overflow;
+      unlock();
       if (trigger?.isConnected) trigger.focus();
     };
   }, []);

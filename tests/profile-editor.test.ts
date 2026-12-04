@@ -21,7 +21,7 @@ const photo = () =>
   new File(['synthetic'], 'photo.jpg', { type: 'image/jpeg' });
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('document', {});
+  vi.stubGlobal('document', { querySelector: () => null });
   vi.mocked(decodePhoto)
     .mockReset()
     .mockResolvedValue({

@@ -10,7 +10,7 @@ import { mockUploads } from './support/upload';
 let renderer: ReactTestRenderer;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('document', {});
+  vi.stubGlobal('document', { querySelector: () => null });
   vi.stubGlobal(
     'createImageBitmap',
     vi.fn(async () => ({ width: 10, height: 10, close: vi.fn() })),

@@ -75,6 +75,31 @@
 body {
   margin: 0;
 }
+/* The app frame (see ui/page-frame.ts): the document never scrolls. The
+   frame follows the visible part of the screen, its page scroller scrolls
+   the content, and the phone navigation sits below the scroller in normal
+   flow, so nothing is positioned against the bottom of a viewport that iOS
+   can leave misplaced. */
+html {
+  overscroll-behavior: none;
+}
+.welcome {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--frame-top, 0px);
+  height: var(--frame-height, 100dvh);
+  display: flex;
+  flex-direction: column;
+}
+.page-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.navigation-slot {
+  flex: none;
+}
 a {
   color: inherit;
   text-underline-offset: 3px;
@@ -134,15 +159,11 @@ button:disabled {
 .startup-shell .site-name {
   font-size: 26px;
 }
-.member-shell {
-  padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-}
 .account-section {
   max-width: 640px;
   margin: 0 auto;
 }
-.guest-shell {
-  min-height: 100svh;
+.guest-shell > .page-scroller {
   display: flex;
   flex-direction: column;
 }
@@ -215,9 +236,6 @@ p {
   text-align: center;
 }
 .app-navigation {
-  position: fixed;
-  z-index: 10;
-  inset: auto 0 0;
   background: var(--paper);
   border-top: 1px solid var(--line);
   padding: 4px 8px env(safe-area-inset-bottom);
@@ -1670,11 +1688,6 @@ img.composer-avatar {
   text-align: center;
 }
 @media (max-width: 899px) {
-  /* followVisualViewport sets the shift when iOS leaves the visual viewport
-     offset after the keyboard closes. */
-  .app-navigation {
-    transform: translateY(var(--viewport-shift, 0px));
-  }
   /* Typing hides the bar, as in native apps, so it never rides on the
      keyboard or covers the field being edited. */
   .member-shell:has(
@@ -1706,7 +1719,7 @@ img.composer-avatar {
   }
 }
 @media (min-width: 900px) {
-  .member-shell {
+  .member-shell > .page-scroller {
     padding: 0 24px 0 96px;
   }
   .member-shell .masthead {
@@ -1714,7 +1727,7 @@ img.composer-avatar {
   }
   /* Until the sidebar appears (before a member names themselves), keep the
      header and its wordmark. */
-  .member-shell:not(:has(.app-navigation)) {
+  .member-shell:not(:has(.app-navigation)) > .page-scroller {
     padding-inline: 0;
   }
   .member-shell:not(:has(.app-navigation)) .masthead {
@@ -1737,6 +1750,8 @@ img.composer-avatar {
     --label-opacity: 0;
     --wordmark-clip: 100%;
     --wordmark-offset: -4px;
+    position: fixed;
+    z-index: 10;
     inset: 0 auto 0 0;
     width: var(--rail-width);
     height: 100dvh;
@@ -2560,28 +2575,14 @@ a.profile-tab {
   height: 22px;
 }
 @media (max-width: 899px) {
-  .event-host-bar {
-    position: fixed;
-    left: max(16px, (100% - 608px) / 2);
-    right: max(16px, (100% - 608px) / 2);
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-  }
-  .event:has(.event-host-bar) {
-    padding-bottom: 104px;
-  }
   .photo-screen .event-details > .event-heading {
     padding-inline: 0;
   }
-  .event-host-invite,
-  .event-rsvp[data-pinned] > .event-answers {
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-  }
 }
-@media (min-width: 900px) {
-  .event-host-bar {
-    position: sticky;
-    bottom: 16px;
-  }
+/* Sticky within the page scroller, which ends above the phone navigation. */
+.event-host-bar {
+  position: sticky;
+  bottom: 16px;
 }
 .event-answers {
   position: relative;

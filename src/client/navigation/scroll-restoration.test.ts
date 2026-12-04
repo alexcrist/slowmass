@@ -18,12 +18,14 @@ function setup() {
       disconnect = disconnect;
     },
   );
-  vi.stubGlobal('document', { body: {} });
   const scrollTo = vi.fn(({ top }: { top: number }) => {
     position = Math.min(height, top);
   });
+  // The app frame's page scroller, whose content grows as pages load.
+  vi.stubGlobal('document', {
+    querySelector: () => ({ scrollTo, children: [{}] }),
+  });
   vi.stubGlobal('window', {
-    scrollTo,
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
   });

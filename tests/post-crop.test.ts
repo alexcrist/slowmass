@@ -20,7 +20,7 @@ const cropped = new File(['crop'], 'crop.webp', { type: 'image/webp' });
 const source = new File(['original'], 'original.jpg', { type: 'image/jpeg' });
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('document', {});
+  vi.stubGlobal('document', { querySelector: () => null });
   vi.mocked(decodePhoto).mockReset().mockResolvedValue(image);
   vi.mocked(encodePostCrop).mockReset().mockResolvedValue(cropped);
   vi.mocked(image.close).mockClear();

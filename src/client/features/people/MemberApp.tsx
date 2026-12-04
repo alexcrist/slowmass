@@ -63,6 +63,7 @@ type MemberProps = {
   initialProfile: Profile | null;
   deviceSetup?: DeviceSetupState;
   headerSlot?: HTMLElement | null;
+  navigationSlot?: HTMLElement | null;
   onSignOut: () => void;
   signingOut: boolean;
 };
@@ -77,6 +78,7 @@ function MemberPages({
   initialProfile,
   deviceSetup: initialDeviceSetup = noDeviceSetup,
   headerSlot = null,
+  navigationSlot = null,
   onSignOut,
   signingOut,
 }: MemberProps) {
@@ -417,6 +419,15 @@ function MemberPages({
         );
     }
   }
+  const navigation = profile && (
+    <MemberNavigation
+      page={page}
+      profile={profile}
+      avatarVersion={avatarVersion}
+      eventOnly={eventOnly}
+      unreadCount={unreadCount}
+    />
+  );
   return (
     <>
       {active &&
@@ -429,15 +440,12 @@ function MemberPages({
           />,
           headerSlot,
         )}
-      {active && profile && (
-        <MemberNavigation
-          page={page}
-          profile={profile}
-          avatarVersion={avatarVersion}
-          eventOnly={eventOnly}
-          unreadCount={unreadCount}
-        />
-      )}
+      {/* Welcome's slot puts the phone bar below the page scroller. */}
+      {active &&
+        profile &&
+        (navigationSlot
+          ? createPortal(navigation, navigationSlot)
+          : navigation)}
       <UnreadActivityProvider
         unread={notifications.unread}
         onChange={notifications.refresh}
