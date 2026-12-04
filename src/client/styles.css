@@ -4031,6 +4031,20 @@ html {
       calc(1400ms - var(--pull-spin-elapsed, 0ms));
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  /* A quick pop marks the moment a release will reload; iOS gives web apps
+     no haptics. It plays when the pull reaches the threshold and again only
+     after the pull drops back below it. `scale` leaves the transforms that
+     turn the arrow and shrink the leaving spinner alone. */
+  .pull-to-reload[data-ready] {
+    animation: pull-to-reload-pop 220ms ease-out;
+  }
+}
+@keyframes pull-to-reload-pop {
+  40% {
+    scale: 1.25;
+  }
+}
 @keyframes pull-to-reload-spin {
   from {
     transform: rotate(0deg);
