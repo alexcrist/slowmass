@@ -42,7 +42,11 @@ function fakeWindow(phone: boolean) {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   });
-  vi.stubGlobal('document', { documentElement: { scrollHeight: 3000 } });
+  const doc = Object.assign(new EventTarget(), {
+    documentElement: { scrollHeight: 3000 },
+    visibilityState: 'visible',
+  });
+  vi.stubGlobal('document', doc);
   // The keyboard opens (shrinking the visual viewport) and closes, leaving
   // whatever stuck offset the test sets next. No focus event is involved,
   // as when the focused field is removed with the keyboard up.
@@ -64,7 +68,7 @@ function fakeWindow(phone: boolean) {
     },
   } as unknown as HTMLElement;
   const settle = () => frames.splice(0).forEach((frame) => frame(0));
-  return { viewport, properties, element, settle, page, closeKeyboard };
+  return { viewport, properties, element, settle, page, closeKeyboard, doc };
 }
 
 it('re-anchors the phone bar when the keyboard leaves a stuck offset, then clears it', () => {
@@ -92,6 +96,9 @@ it('re-anchors the phone bar when the keyboard leaves a stuck offset, then clear
 it('schedules no layout work on ordinary viewport scrolls', () => {
   const { viewport, element, settle } = fakeWindow(true);
   const stop = followVisualViewport(element);
+  // The start-up check finds a whole viewport and disarms.
+  settle();
+  vi.mocked(requestAnimationFrame).mockClear();
   for (let i = 0; i < 60; i++) {
     viewport.dispatchEvent(new Event('scroll'));
     settle();
@@ -120,6 +127,7 @@ it('keeps the bar still while overscrolling or scrolling without a keyboard', ()
   const { viewport, properties, element, settle, page, closeKeyboard } =
     fakeWindow(true);
   followVisualViewport(element);
+  settle();
   // Rubber-band past the bottom moves the visual viewport down.
   page.scrollY = 2320;
   viewport.offsetTop = 80;
@@ -147,10 +155,39 @@ it('keeps the bar still while overscrolling or scrolling without a keyboard', ()
 it('ignores toolbar-sized viewport resizes', () => {
   const { viewport, properties, element, settle } = fakeWindow(true);
   followVisualViewport(element);
+  settle();
   viewport.height = 700;
   viewport.dispatchEvent(new Event('resize'));
   viewport.height = 760;
   viewport.offsetTop = 60;
+  viewport.dispatchEvent(new Event('resize'));
+  settle();
+  expect(properties.has('--viewport-shift')).toBe(false);
+});
+
+it('re-anchors a stuck offset found at start-up', () => {
+  const { viewport, properties, element, settle } = fakeWindow(true);
+  viewport.offsetTop = 300;
+  followVisualViewport(element);
+  settle();
+  expect(properties.get('--viewport-shift')).toBe('300px');
+});
+
+it('re-anchors a stuck offset left while the app was in the background', () => {
+  const { viewport, properties, element, settle, doc } = fakeWindow(true);
+  followVisualViewport(element);
+  settle();
+  // The keyboard closed while the page was suspended: no resize was seen.
+  doc.visibilityState = 'hidden';
+  doc.dispatchEvent(new Event('visibilitychange'));
+  viewport.offsetTop = 300;
+  settle();
+  expect(properties.has('--viewport-shift')).toBe(false);
+  doc.visibilityState = 'visible';
+  doc.dispatchEvent(new Event('visibilitychange'));
+  settle();
+  expect(properties.get('--viewport-shift')).toBe('300px');
+  viewport.offsetTop = 0;
   viewport.dispatchEvent(new Event('resize'));
   settle();
   expect(properties.has('--viewport-shift')).toBe(false);

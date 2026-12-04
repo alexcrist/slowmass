@@ -33,7 +33,11 @@ const keyboardHeight = 150;
 // again, so ordinary scrolling and overscroll never move the bar. Arming on
 // the resize rather than on focusout also covers keyboards that close
 // because their focused field was removed (posting, navigating away), which
-// WebKit does not report as a focusout.
+// WebKit does not report as a focusout. It also arms on start and whenever
+// the app returns to the foreground (opening it from a notification or the
+// app switcher): a keyboard that closed while the page was suspended fires
+// no resize the page can see, yet can leave the same stuck offset. Arming
+// against a whole viewport disarms on the next frame without moving the bar.
 export function followVisualViewport(element: HTMLElement) {
   const viewport = window.visualViewport;
   if (!viewport) return () => {};
@@ -72,16 +76,28 @@ export function followVisualViewport(element: HTMLElement) {
       afterKeyboard = true;
     schedule();
   }
+  function arm() {
+    if (document.visibilityState === 'hidden') return;
+    afterKeyboard = true;
+    schedule();
+  }
   viewport.addEventListener('resize', resized);
   viewport.addEventListener('scroll', schedule);
   window.addEventListener('scroll', schedule, { passive: true });
   media.addEventListener('change', schedule);
+  document.addEventListener('visibilitychange', arm);
+  window.addEventListener('pageshow', arm);
+  window.addEventListener('focus', arm);
+  arm();
   return () => {
     cancelAnimationFrame(frame);
     viewport.removeEventListener('resize', resized);
     viewport.removeEventListener('scroll', schedule);
     window.removeEventListener('scroll', schedule);
     media.removeEventListener('change', schedule);
+    document.removeEventListener('visibilitychange', arm);
+    window.removeEventListener('pageshow', arm);
+    window.removeEventListener('focus', arm);
     element.style.removeProperty('--viewport-shift');
   };
 }
