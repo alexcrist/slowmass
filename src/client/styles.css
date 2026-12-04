@@ -276,16 +276,72 @@ p {
   object-fit: cover;
   border-radius: 50%;
 }
-.nav-link[aria-current='page'] {
-  font-weight: 700;
-  background: var(--hover);
+/* The selected destination shows a filled icon (NavIcon) or a ring around
+   the profile photo, with a semibold label; other labels are softer. */
+.nav-label {
+  color: color-mix(in srgb, currentColor 72%, transparent);
 }
-.nav-link[aria-current='page'] svg {
-  stroke-width: 2.5;
+.nav-link[aria-current='page'] .nav-label {
+  color: inherit;
+  font-weight: 600;
 }
-.nav-link[aria-current='page'] .nav-avatar {
-  outline: 1px solid var(--ink);
-  outline-offset: 2px;
+.nav-glyph {
+  display: inline-flex;
+}
+.nav-ring {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  rotate: -90deg;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-dasharray: 91.2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-glyph-pop {
+    animation: nav-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .nav-glyph-tilt {
+    animation: nav-tilt 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .nav-glyph-turn {
+    animation: nav-turn 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .nav-glyph-flip {
+    animation: nav-flip 340ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+  .nav-ring-draw {
+    animation: nav-ring 380ms ease-out;
+  }
+}
+@keyframes nav-pop {
+  from {
+    transform: scale(0.72);
+  }
+}
+@keyframes nav-tilt {
+  from {
+    transform: rotate(-24deg) scale(0.8);
+  }
+}
+@keyframes nav-turn {
+  from {
+    transform: rotate(-90deg) scale(0.72);
+  }
+}
+@keyframes nav-flip {
+  0% {
+    transform: scaleY(0.55) translateY(3px);
+  }
+  60% {
+    transform: scaleY(1.08);
+  }
+}
+@keyframes nav-ring {
+  from {
+    stroke-dashoffset: 91.2;
+  }
 }
 .nav-link:hover {
   background: var(--hover);
@@ -1862,16 +1918,12 @@ img.composer-avatar {
   border-radius: 8px;
   color: var(--ink);
 }
-.header-action:hover,
-.header-action[aria-current='page'] {
+.header-action:hover {
   background: var(--hover);
 }
 .header-action svg {
   width: 24px;
   height: 24px;
-}
-.header-action[aria-current='page'] svg {
-  stroke-width: 2.5;
 }
 @media (max-width: 899px) {
   .nav-link.nav-link-desktop {
@@ -3694,9 +3746,7 @@ button.event-guest-more:hover {
   background: var(--nav);
   color: var(--nav-ink);
 }
-[data-event-appearance]
-  .app-navigation
-  .nav-link:is(:hover, [aria-current='page']) {
+[data-event-appearance] .app-navigation .nav-link:hover {
   background: color-mix(in srgb, var(--nav-ink) 16%, transparent);
 }
 [data-event-appearance] :is(.member-content, .guest-shell .account-section) {
