@@ -2127,7 +2127,7 @@ it('groups upcoming events as themed rows with headcounts and your status', asyn
   ).toBe('#new-event');
 });
 
-it('marks cancelled events on the past cover grid below a note when nothing is upcoming', async () => {
+it('lists past events as flat rows, marking cancelled ones, below a note when nothing is upcoming', async () => {
   await mount(createElement(EventsPage, { canCreate: true }));
   await reply(pending('/api/events?when=upcoming'), { items: [], next: null });
   await reply(pending('/api/events?when=past'), {
@@ -2160,16 +2160,25 @@ it('marks cancelled events on the past cover grid below a note when nothing is u
   );
   expect(visibleText()).toContain('Past');
   expect(visibleText()).not.toContain('No events yet');
-  const tiles = renderer.root.findAll(
-    (node) => node.type === 'a' && node.props.className === 'event-tile',
+  const rows = renderer.root.findAll(
+    (node) => node.type === 'a' && node.props['data-past'],
   );
-  expect(tiles.map((node) => node.props['data-cancelled'])).toEqual([
+  expect(rows.map((node) => node.props['data-cancelled'])).toEqual([
     true,
     undefined,
   ]);
-  expect(visibleText()).toMatch(/Cancelled · .*Jan/);
-  expect(visibleText()).toMatch(/Jan.* · 9 went/);
-  expect(tiles[0].findByType('img').props.src).toBe(details.thumbnailUrl);
+  const text = (index: number) =>
+    rows[index]
+      .findAll(() => true)
+      .flatMap((node) =>
+        node.children.filter((child) => typeof child === 'string'),
+      )
+      .join(' ');
+  expect(text(0)).toMatch(/Called off .*Jan.*Cancelled/);
+  expect(text(0)).not.toContain('Went');
+  expect(text(1)).toContain('1 Main St · 9 went');
+  expect(text(1)).toContain('Hosted');
+  expect(rows[0].findByType('img').props.src).toBe(details.thumbnailUrl);
 });
 
 it('says when there are no events at all, by whether the member can host', async () => {

@@ -112,10 +112,10 @@ function PastEvents({
       {items && items.length > 0 && (
         <section className="event-group event-past">
           <h2 className="event-group-label">Past</h2>
-          <ul className="event-tiles">
+          <ul className="event-rows">
             {items.map((event) => (
               <li key={event.id}>
-                <EventTile event={event} />
+                <PastRow event={event} />
               </li>
             ))}
           </ul>
@@ -193,15 +193,16 @@ function EventRow({ event, now }: { event: EventItem; now: number }) {
       data-scheme={palettes[event.appearance.theme].scheme}
       data-font={event.appearance.fontPairing}
     >
-      <img
-        className="event-row-cover"
-        src={event.thumbnailUrl}
-        alt=""
-        width={event.width}
-        height={event.height}
-        loading="lazy"
-        decoding="async"
-      />
+      <span className="event-row-cover">
+        <img
+          src={event.thumbnailUrl}
+          alt=""
+          width={event.width}
+          height={event.height}
+          loading="lazy"
+          decoding="async"
+        />
+      </span>
       <span className="event-row-text">
         <h3 className="event-row-title">{event.title}</h3>
         <span>
@@ -217,18 +218,38 @@ function EventRow({ event, now }: { event: EventItem; now: number }) {
   );
 }
 
-// Past and cancelled events as a cover grid, most recent first. A cancelled
-// event says so on its cover and in its caption, not by color alone.
-function EventTile({ event }: { event: EventItem }) {
-  const day = eventDay(event);
-  const went = event.counts?.going ? ` · ${event.counts.going} went` : '';
+// Past and cancelled events, most recent first: the same compact row, flat on
+// neutral gray with a black-and-white photo, keeping only the event's heading
+// face. A cancelled event says so on its photo, in its details and with a
+// struck-through title, not by color alone.
+function PastRow({ event }: { event: EventItem }) {
+  const { going } = event.counts ?? { going: 0 };
+  const meta = event.cancelled
+    ? ['Cancelled']
+    : [event.location, going > 0 && `${going} went`].filter(Boolean);
+  const status = event.cancelled
+    ? null
+    : event.isHost
+      ? { label: 'Hosted', kind: 'host', emoji: null }
+      : event.response === 'going'
+        ? { label: 'Went', kind: 'answer', emoji: answerEmoji.going }
+        : null;
+  const { heading, headingWeight } = pairings[event.appearance.fontPairing];
   return (
     <a
-      className="event-tile"
+      className="event-row"
       href={eventHref(event.id)}
+      style={
+        {
+          '--event-row-font': heading,
+          '--event-row-weight': String(headingWeight),
+        } as CSSProperties
+      }
+      data-past
       data-cancelled={event.cancelled || undefined}
+      data-font={event.appearance.fontPairing}
     >
-      <span className="event-tile-cover">
+      <span className="event-row-cover">
         <img
           src={event.thumbnailUrl}
           alt=""
@@ -238,24 +259,21 @@ function EventTile({ event }: { event: EventItem }) {
           decoding="async"
         />
         {event.cancelled && (
-          <span className="event-tile-cancelled" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="m9 9 6 6m0-6-6 6" />
-            </svg>
+          <span className="event-row-cancelled" aria-hidden="true">
             Cancelled
           </span>
         )}
       </span>
-      <strong className="event-tile-title">{event.title}</strong>
-      <span className="event-tile-meta">
-        {event.cancelled ? `Cancelled · ${day}` : `${day}${went}`}
+      <span className="event-row-text">
+        <h3 className="event-row-title">{event.title}</h3>
+        <strong>{eventDay(event)}</strong>
+        <span className="event-row-meta">{meta.join(' · ')}</span>
+        {status && (
+          <span className="event-row-status" data-kind={status.kind}>
+            {status.emoji && <span aria-hidden="true">{status.emoji}</span>}
+            {status.label}
+          </span>
+        )}
       </span>
     </a>
   );
