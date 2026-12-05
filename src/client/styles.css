@@ -288,10 +288,14 @@ p {
 .nav-glyph {
   display: inline-flex;
 }
-.nav-ring {
+/* Outranks `.nav-link svg`, which would shrink the ring to the photo's size
+   and leave it off center. */
+.nav-link .nav-ring {
   position: absolute;
   top: -4px;
   left: -4px;
+  width: 32px;
+  height: 32px;
   rotate: -90deg;
   fill: none;
   stroke: currentColor;
