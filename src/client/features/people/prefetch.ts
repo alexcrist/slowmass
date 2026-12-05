@@ -45,7 +45,7 @@ export function prefetchRoute(route: string, ownHandle: string) {
       return;
     case 'events':
       preloadEventsScreen();
-      prefetchList(eventListPath(decoded === 'past' ? 'past' : 'upcoming', ''));
+      prefetchList(eventListPath('upcoming', ''));
       return;
     case 'event':
       preloadEventScreen();

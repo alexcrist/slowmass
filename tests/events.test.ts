@@ -1399,7 +1399,6 @@ it('lists headcounts and a few faces, keeping answer counts for hosts and guests
     cancelled: boolean;
     counts: { going: number; maybe: number } | null;
     guests: number;
-    portraits: { initial: string; avatarHandle: string | null }[];
   };
   const list = async (actor: string, when = 'upcoming') =>
     (
@@ -1416,17 +1415,12 @@ it('lists headcounts and a few faces, keeping answer counts for hosts and guests
   // event page.
   const [opened] = await list('david');
   expect(opened).toMatchObject({ title: 'Party', counts: null, guests: 2 });
-  expect(opened.portraits.map((person) => person.avatarHandle).sort()).toEqual([
-    'bob',
-    'carol',
-  ]);
-  // Blocked people leave the faces and the counts.
+  // Blocked people leave the counts.
   await runtime.db.prepare("INSERT INTO block VALUES('alice','carol',1)").run();
   expect(await list('alice')).toMatchObject([
     {
       counts: { going: 1, maybe: 0 },
       guests: 1,
-      portraits: [{ avatarHandle: 'bob' }],
     },
   ]);
   // Cancelled events leave Upcoming for Past even before they start.
@@ -1435,7 +1429,6 @@ it('lists headcounts and a few faces, keeping answer counts for hosts and guests
       title: 'Called off',
       cancelled: true,
       counts: { going: 1 },
-      portraits: [],
     },
   ]);
 });

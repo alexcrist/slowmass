@@ -1,4 +1,5 @@
 import { profileHref } from '../../navigation';
+import { NewEventLink } from '../events';
 import { AvatarRing, NavIcon, useSelectionMotion } from './NavIcon';
 import type { Profile } from './ProfileForm';
 
@@ -135,17 +136,26 @@ export function MemberNavigation({
 }
 
 // Phone header: Activity, plus Settings for members without a profile page.
+// On Events, members who can host get New event in Activity's place.
 export function HeaderActions({
   page,
   unreadCount,
   eventOnly,
+  newEvent = false,
 }: {
   page: string;
   unreadCount: number | null;
   eventOnly: boolean;
+  newEvent?: boolean;
 }) {
   const unread = unreadCount ?? 0;
   const animate = useSelectionMotion(page);
+  if (newEvent)
+    return (
+      <nav className="header-actions" aria-label="Account">
+        <NewEventLink />
+      </nav>
+    );
   return (
     <nav className="header-actions" aria-label="Account">
       <a

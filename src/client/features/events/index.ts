@@ -15,6 +15,7 @@ export function preloadEventScreen() {
   void eventScreen().catch(() => {});
 }
 export { eventListPath, eventPath } from './paths';
+export { NewEventLink } from './NewEventLink';
 
 export { EventPreview, type EventPreviewDetails } from './EventPreview';
 

@@ -1,74 +1,85 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { eventHref } from '../../navigation';
 import { usePageHistory } from '../../navigation/PageHistory';
 import { ScrollPagesEnd } from '../../navigation/ScrollPagesEnd';
 import { useScrollPages } from '../../navigation/useScrollPages';
-import { avatarSrc } from '../../ui/avatar';
 import { palettes, pairings } from './appearance';
-import { DateBadge } from './EventSummary';
+import { EventDateIcon } from './EventIcons';
+import { NewEventLink } from './NewEventLink';
 import { eventListPath } from './paths';
-import { eventDay, eventSoon } from './time';
+import { eventDay, eventGroup, eventSoon } from './time';
 import { answerEmoji, answers, type EventItem } from './types';
 
-export function EventsPage({
-  when,
-  canCreate,
-}: {
-  when: 'upcoming' | 'past';
-  canCreate: boolean;
-}) {
+const identify = (event: EventItem) => event.id;
+
+// One scroll: upcoming events grouped by how soon they start, then, once
+// Upcoming has loaded through its last page, past events as a cover grid.
+// New event lives in the phone header (HeaderActions) and, on desktop where
+// that header is hidden, at the top of the list.
+export function EventsPage({ canCreate }: { canCreate: boolean }) {
+  const upcoming = useScrollPages({
+    history: usePageHistory('events/upcoming'),
+    path: (cursor) => eventListPath('upcoming', cursor),
+    identify,
+  });
+  const { items, loading } = upcoming;
+  // Past stays mounted once reached, so rereading Upcoming never drops it.
+  const [reachedPast, setReachedPast] = useState(false);
+  if (upcoming.complete && !reachedPast) setReachedPast(true);
   return (
     <>
-      {/* New event shares the tab row but sits apart: an action, not a view. */}
-      <div className="events-tabs">
-        <nav className="profile-tabs" aria-label="Events">
-          <a
-            className="profile-tab"
-            href="#events"
-            aria-current={when === 'upcoming' ? 'page' : undefined}
-          >
-            Upcoming
-          </a>
-          <a
-            className="profile-tab"
-            href="#events/past"
-            aria-current={when === 'past' ? 'page' : undefined}
-          >
-            Past
-          </a>
-        </nav>
-        {canCreate && (
-          <a className="events-new" href="#new-event">
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            New event
-          </a>
-        )}
-      </div>
-      <EventList key={when} when={when} canCreate={canCreate} />
+      {canCreate && <NewEventLink className="events-desktop-new" />}
+      {loading && !items && (
+        <p role="status" className="loading-status">
+          Loading events…
+        </p>
+      )}
+      {items && <UpcomingGroups events={items} />}
+      <ScrollPagesEnd
+        pages={upcoming}
+        loading="Loading more events…"
+        more="Show more events"
+      />
+      {reachedPast && (
+        <PastEvents upcomingEmpty={items?.length === 0} canCreate={canCreate} />
+      )}
     </>
   );
 }
 
-const identify = (event: EventItem) => event.id;
-function EventList({
-  when,
+function UpcomingGroups({ events }: { events: EventItem[] }) {
+  const now = Date.now();
+  // The list is ordered by start time, so each heading's events are adjacent.
+  const groups: { label: string; events: EventItem[] }[] = [];
+  for (const event of events) {
+    const label = eventGroup(event, now);
+    if (groups.at(-1)?.label === label) groups.at(-1)!.events.push(event);
+    else groups.push({ label, events: [event] });
+  }
+  return groups.map((group, index) => (
+    <section className="event-group" key={`${index}-${group.label}`}>
+      <h2 className="event-group-label">{group.label}</h2>
+      <ul className="event-rows">
+        {group.events.map((event) => (
+          <li key={event.id}>
+            <EventRow event={event} now={now} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  ));
+}
+
+function PastEvents({
+  upcomingEmpty,
   canCreate,
 }: {
-  when: 'upcoming' | 'past';
+  upcomingEmpty: boolean;
   canCreate: boolean;
 }) {
   const pages = useScrollPages({
-    history: usePageHistory(`events/${when}`),
-    path: (cursor) => eventListPath(when, cursor),
+    history: usePageHistory('events/past'),
+    path: (cursor) => eventListPath('past', cursor),
     identify,
   });
   const { items, loading } = pages;
@@ -76,34 +87,39 @@ function EventList({
     <>
       {loading && !items && (
         <p role="status" className="loading-status">
-          Loading events…
+          {upcomingEmpty ? 'Loading events…' : 'Loading more events…'}
         </p>
       )}
-      {!loading && items?.length === 0 && (
-        <p>
-          {when === 'past'
-            ? 'No past events.'
-            : canCreate
-              ? 'No upcoming events. Create one and share its link with friends.'
-              : 'No upcoming events.'}
-        </p>
+      {upcomingEmpty && items?.length === 0 && (
+        <div className="events-empty">
+          <span className="events-empty-icon" aria-hidden="true">
+            <EventDateIcon />
+          </span>
+          <h2>No events yet</h2>
+          <p>
+            {canCreate
+              ? 'Create one and share its link with friends. Events you’re invited to show up here too.'
+              : 'Events you’re invited to show up here.'}
+          </p>
+        </div>
       )}
-      {when === 'upcoming' ? (
-        <ul className="event-cards">
-          {items?.map((event) => (
-            <li key={event.id}>
-              <EventCard event={event} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <ul className="event-tiles">
-          {items?.map((event) => (
-            <li key={event.id}>
-              <EventTile event={event} />
-            </li>
-          ))}
-        </ul>
+      {upcomingEmpty && Boolean(items?.length) && (
+        <div className="events-none">
+          <strong>No upcoming events</strong>
+          {canCreate && <p>Create one and share its link with friends.</p>}
+        </div>
+      )}
+      {items && items.length > 0 && (
+        <section className="event-group event-past">
+          <h2 className="event-group-label">Past</h2>
+          <ul className="event-tiles">
+            {items.map((event) => (
+              <li key={event.id}>
+                <EventTile event={event} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <ScrollPagesEnd
         pages={pages}
@@ -114,9 +130,10 @@ function EventList({
   );
 }
 
-// Each upcoming event is a small invitation in its own theme: the backdrop's
-// gradient and first two glows, its text colors, and its heading face.
-function cardStyle({ theme, fontPairing }: EventItem['appearance']) {
+// Each upcoming event is a compact invitation in its own theme: the
+// backdrop's gradient and first two glows, its text colors, and its heading
+// face.
+function rowStyle({ theme, fontPairing }: EventItem['appearance']) {
   const palette = palettes[theme];
   const glows = palette.glows
     .slice(0, 2)
@@ -129,14 +146,14 @@ function cardStyle({ theme, fontPairing }: EventItem['appearance']) {
       ? `linear-gradient(170deg, ${palette.canvas.join(', ')})`
       : palette.canvas[0];
   return {
-    '--event-card-background': [...glows, canvas].join(', '),
-    '--event-card-ink': palette.ink,
-    '--event-card-muted': palette.muted,
-    '--event-card-detail': palette.detail,
-    '--event-card-paper': palette.paper,
-    '--event-card-line': palette.cardLine,
-    '--event-card-font': pairings[fontPairing].heading,
-    '--event-card-weight': String(pairings[fontPairing].headingWeight),
+    '--event-row-background': [...glows, canvas].join(', '),
+    '--event-row-ink': palette.ink,
+    '--event-row-muted': palette.muted,
+    '--event-row-detail': palette.detail,
+    '--event-row-paper': palette.paper,
+    '--event-row-line': palette.cardLine,
+    '--event-row-font': pairings[fontPairing].heading,
+    '--event-row-weight': String(pairings[fontPairing].headingWeight),
     colorScheme: palette.scheme,
   } as CSSProperties;
 }
@@ -164,65 +181,38 @@ function yourStatus(event: EventItem) {
     : { label: 'Invited', kind: 'invited', emoji: null };
 }
 
-function EventCard({ event }: { event: EventItem }) {
-  const soon = eventSoon(event);
+function EventRow({ event, now }: { event: EventItem; now: number }) {
+  const soon = eventSoon(event, now);
   const status = yourStatus(event);
+  const meta = [event.location, guestSummary(event)].filter(Boolean);
   return (
     <a
-      className="event-card"
+      className="event-row"
       href={eventHref(event.id)}
-      style={cardStyle(event.appearance)}
+      style={rowStyle(event.appearance)}
       data-scheme={palettes[event.appearance.theme].scheme}
       data-font={event.appearance.fontPairing}
     >
       <img
-        className="event-card-cover"
-        src={event.photoUrl}
+        className="event-row-cover"
+        src={event.thumbnailUrl}
         alt=""
         width={event.width}
         height={event.height}
+        loading="lazy"
         decoding="async"
       />
-      <h2 className="event-card-title">{event.title}</h2>
-      <div className="event-card-when">
-        <DateBadge at={event.startsAt} timeZone={event.timeZone} />
-        <div>
-          <p>
-            <strong>{soon.day}</strong> · {soon.time}
-          </p>
-          {event.location && (
-            <p className="event-card-location">{event.location}</p>
-          )}
-        </div>
-      </div>
-      <div className="event-card-footer">
-        <span className="event-card-guests">
-          {event.portraits.length > 0 && (
-            <span className="event-card-faces" aria-hidden="true">
-              {event.portraits.map((person, index) =>
-                person.avatarHandle ? (
-                  <img
-                    key={index}
-                    src={avatarSrc(person.avatarHandle, person.avatar)}
-                    alt=""
-                    width={26}
-                    height={26}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <span key={index}>{person.initial}</span>
-                ),
-              )}
-            </span>
-          )}
-          <span>{guestSummary(event)}</span>
+      <span className="event-row-text">
+        <h3 className="event-row-title">{event.title}</h3>
+        <span>
+          <strong>{soon.day}</strong> · {soon.time}
         </span>
-        <span className="event-card-status" data-kind={status.kind}>
+        <span className="event-row-meta">{meta.join(' · ')}</span>
+        <span className="event-row-status" data-kind={status.kind}>
           {status.emoji && <span aria-hidden="true">{status.emoji}</span>}
           {status.label}
         </span>
-      </div>
+      </span>
     </a>
   );
 }

@@ -79,10 +79,4 @@ export type EventItem = EventDetails & {
   // else sees the combined Going and Maybe headcount.
   counts: Record<'going' | 'maybe', number> | null;
   guests: number;
-  // A few Going and Maybe faces, on upcoming events only.
-  portraits: {
-    initial: string;
-    avatarHandle: string | null;
-    avatar?: string | null;
-  }[];
 };

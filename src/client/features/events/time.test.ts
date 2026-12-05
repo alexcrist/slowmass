@@ -3,6 +3,7 @@ import {
   clockTime,
   currentTimeZone,
   eventDay,
+  eventGroup,
   eventSoon,
   eventWhen,
   fromZoned,
@@ -79,7 +80,21 @@ it('says how soon an event starts by the calendar in its time zone', () => {
     fromZoned(`2026-12-${String(day).padStart(2, '0')}`, `${hour}:00`, zone)!;
   const soon = (startsAt: number) =>
     eventSoon({ startsAt, endsAt: null, timeZone: zone }, now).day;
-  expect(soon(at(2, 19))).toBe('Today');
+  expect(soon(fromZoned('2026-12-02', '23:30', zone)!)).toBe('Today');
+  // Started events say when they end, or when they started.
+  expect(
+    eventSoon(
+      { startsAt: at(2, 19), endsAt: at(2, 23) + 1800000, timeZone: zone },
+      now,
+    ),
+  ).toEqual({ day: 'Now', time: expect.stringMatching(/^until 11:30/) });
+  expect(
+    eventSoon({ startsAt: at(2, 19), endsAt: at(3, 10), timeZone: zone }, now)
+      .time,
+  ).toMatch(/^until Thu.*10:00/);
+  expect(
+    eventSoon({ startsAt: at(2, 19), endsAt: null, timeZone: zone }, now).time,
+  ).toMatch(/^since 7:00/);
   expect(soon(at(3, 10))).toBe('Tomorrow');
   expect(soon(at(5, 10))).toMatch(/Saturday/);
   expect(soon(at(8, 15))).toMatch(/Tuesday/);
@@ -91,6 +106,31 @@ it('says how soon an event starts by the calendar in its time zone', () => {
   expect(
     eventDay({ startsAt: Date.UTC(2025, 10, 24, 20), timeZone: zone }, now),
   ).toMatch(/Nov.*24.*2025/);
+});
+
+it('groups upcoming events by how soon they start in their time zone', () => {
+  const zone = 'America/Los_Angeles';
+  // Wednesday, Dec 2, 2026, 11 PM in Los Angeles.
+  const now = Date.UTC(2026, 11, 3, 7, 0);
+  const group = (date: string) =>
+    eventGroup(
+      { startsAt: fromZoned(date, '12:00', zone)!, timeZone: zone },
+      now,
+    );
+  expect(eventGroup({ startsAt: now - 60000, timeZone: zone }, now)).toBe(
+    'Happening now',
+  );
+  expect(group('2026-12-03')).toBe('This week');
+  expect(group('2026-12-08')).toBe('This week');
+  expect(group('2026-12-09')).toMatch(/^Later in December$/);
+  expect(group('2027-01-02')).toMatch(/^January 2027$/);
+  // A later month of this year has no year.
+  expect(
+    eventGroup(
+      { startsAt: Date.UTC(2026, 11, 20), timeZone: zone },
+      Date.UTC(2026, 9, 1),
+    ),
+  ).toBe('December');
 });
 
 it('formats time-input values and zone names for the event editor', () => {

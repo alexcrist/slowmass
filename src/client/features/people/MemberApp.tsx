@@ -213,12 +213,7 @@ function MemberPages({
           />
         );
       case 'events':
-        return (
-          <EventsPage
-            when={handle === 'past' ? 'past' : 'upcoming'}
-            canCreate={false}
-          />
-        );
+        return <EventsPage canCreate={false} />;
       case 'event':
         return eventPage();
       case 'notifications':
@@ -322,12 +317,7 @@ function MemberPages({
           />
         );
       case 'events':
-        return (
-          <EventsPage
-            when={handle === 'past' ? 'past' : 'upcoming'}
-            canCreate
-          />
-        );
+        return <EventsPage canCreate />;
       case 'new-event':
         return (
           <EventForm
@@ -437,6 +427,7 @@ function MemberPages({
             page={page}
             unreadCount={unreadCount}
             eventOnly={eventOnly}
+            newEvent={page === 'events' && !eventOnly}
           />,
           headerSlot,
         )}

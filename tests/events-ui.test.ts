@@ -862,6 +862,21 @@ it('keeps Activity and Settings in the event-only phone header', async () => {
   ).toEqual(['3']);
 });
 
+it('puts New event in place of Activity in the Events phone header', async () => {
+  await mount(
+    createElement(HeaderActions, {
+      page: 'events',
+      unreadCount: 3,
+      eventOnly: false,
+      newEvent: true,
+    }),
+  );
+  expect(
+    renderer.root.findAllByType('a').map((link) => link.props.href),
+  ).toEqual(['#new-event']);
+  expect(visibleText()).toContain('New event');
+});
+
 it('opens an event from its URL, then shows guests only after answering', async () => {
   location.hash = `#event/${token}`;
   await mount(
@@ -2002,9 +2017,19 @@ it('appends guests and events as their lists are extended', async () => {
     response: null,
     counts: null,
     guests: 0,
-    portraits: [],
   });
-  await mount(createElement(EventsPage, { when: 'past', canCreate: false }));
+  await mount(createElement(EventsPage, { canCreate: false }));
+  // Past starts loading only after Upcoming reaches its last page.
+  await reply(pending('/api/events?when=upcoming'), {
+    items: [item('u1')],
+    next: 'u1',
+  });
+  expect(requests.some((r) => r.path.includes('when=past'))).toBe(false);
+  await click('Show more events');
+  await reply(pending('/api/events?when=upcoming&cursor=u1'), {
+    items: [item('u2')],
+    next: null,
+  });
   await reply(pending('/api/events?when=past'), {
     items: [item('e1')],
     next: 'e1',
@@ -2014,81 +2039,97 @@ it('appends guests and events as their lists are extended', async () => {
     items: [item('e2')],
     next: null,
   });
-  expect(visibleText()).toContain('Event e1');
-  expect(visibleText()).toContain('Event e2');
+  for (const title of ['Event u1', 'Event u2', 'Event e1', 'Event e2'])
+    expect(visibleText()).toContain(title);
   expect(visibleText()).not.toContain('Show more events');
 });
 
-it('shows upcoming events as themed cards with headcounts and your status', async () => {
-  const card = (overrides: Record<string, unknown>) => ({
+it('groups upcoming events as themed rows with headcounts and your status', async () => {
+  const row = (overrides: Record<string, unknown>) => ({
     ...details,
     isHost: false,
     response: null,
     counts: null,
     guests: 0,
-    portraits: [],
     ...overrides,
   });
-  await mount(createElement(EventsPage, { when: 'upcoming', canCreate: true }));
+  await mount(createElement(EventsPage, { canCreate: true }));
   await reply(pending('/api/events?when=upcoming'), {
     items: [
-      card({
+      row({
+        id: 'e0',
+        title: 'Started',
+        startsAt: Date.now() - 3600000,
+        endsAt: Date.now() + 3600000,
+        response: 'going',
+        counts: { going: 1, maybe: 0 },
+        guests: 1,
+      }),
+      row({
         id: 'e1',
         title: 'Hosted',
         isHost: true,
         counts: { going: 8, maybe: 2 },
         guests: 10,
         appearance: { theme: 'disco', fontPairing: 'classic' },
-        portraits: [
-          { initial: 'B', avatarHandle: 'bob', avatar: 'v1' },
-          { initial: 'C', avatarHandle: null },
-        ],
       }),
-      card({
+      row({
         id: 'e2',
         title: 'Answered',
         response: 'maybe',
         counts: { going: 0, maybe: 1 },
         guests: 1,
       }),
-      card({ id: 'e3', title: 'Opened', guests: 3 }),
-      card({ id: 'e4', title: 'Asked', hostInvited: true }),
+      row({ id: 'e3', title: 'Opened', guests: 3, location: '' }),
+      row({ id: 'e4', title: 'Asked', hostInvited: true }),
     ],
     next: null,
   });
-  const cards = renderer.root.findAll(
-    (node) => node.type === 'a' && node.props.className === 'event-card',
+  await reply(pending('/api/events?when=past'), { items: [], next: null });
+  expect(
+    renderer.root
+      .findAllByProps({ className: 'event-group-label' })
+      .map((node) => node.children.join('')),
+  ).toEqual(['Happening now', expect.stringMatching(/^January 2030$/)]);
+  const rows = renderer.root.findAll(
+    (node) => node.type === 'a' && node.props.className === 'event-row',
   );
   const text = (index: number) =>
-    cards[index]
+    rows[index]
       .findAll(() => true)
       .flatMap((node) =>
         node.children.filter((child) => typeof child === 'string'),
       )
       .join(' ');
-  expect(cards.map((node) => node.props.href)).toEqual(
-    ['e1', 'e2', 'e3', 'e4'].map((eventId) => `#event/${eventId}`),
+  expect(rows.map((node) => node.props.href)).toEqual(
+    ['e0', 'e1', 'e2', 'e3', 'e4'].map((eventId) => `#event/${eventId}`),
   );
-  expect(text(0)).toContain('8 going · 2 maybe');
-  expect(text(0)).toContain('Hosting');
-  expect(cards[0].props.style['--event-card-detail']).toBe(
-    palettes.disco.detail,
-  );
-  expect(cards[0].findAllByType('img').map((node) => node.props.src)).toEqual([
-    details.photoUrl,
-    '/media/avatar/bob?v=v1',
-  ]);
-  expect(text(1)).toContain('1 maybe');
-  expect(text(1)).toContain('Maybe');
+  expect(text(0)).toContain('Now');
+  expect(text(0)).toContain('until');
+  expect(text(1)).toContain('1 Main St · 8 going · 2 maybe');
+  expect(text(1)).toContain('Hosting');
+  expect(rows[1].props.style['--event-row-detail']).toBe(palettes.disco.detail);
+  expect(rows[1].findByType('img').props.src).toBe(details.thumbnailUrl);
+  expect(text(2)).toContain('1 maybe');
+  expect(text(2)).toContain('Maybe');
   // Without an answer, only the combined headcount.
-  expect(text(2)).toContain('3 guests');
-  expect(text(2)).toContain('Invited');
-  expect(text(3)).toContain('Asked to co-host');
-  expect(text(3)).toContain('No guests yet');
+  expect(text(3)).toContain('3 guests');
+  expect(text(3)).not.toContain(' · 3 guests');
+  expect(text(3)).toContain('Invited');
+  expect(text(4)).toContain('Asked to co-host');
+  expect(text(4)).toContain('No guests yet');
+  // With no past events, the list just ends.
+  expect(visibleText()).not.toContain('Past');
+  expect(
+    renderer.root.findByProps({
+      className: 'new-event-link events-desktop-new',
+    }).props.href,
+  ).toBe('#new-event');
 });
 
-it('marks cancelled events on the past cover grid', async () => {
-  await mount(createElement(EventsPage, { when: 'past', canCreate: false }));
+it('marks cancelled events on the past cover grid below a note when nothing is upcoming', async () => {
+  await mount(createElement(EventsPage, { canCreate: true }));
+  await reply(pending('/api/events?when=upcoming'), { items: [], next: null });
   await reply(pending('/api/events?when=past'), {
     items: [
       {
@@ -2100,7 +2141,6 @@ it('marks cancelled events on the past cover grid', async () => {
         response: 'going',
         counts: { going: 4, maybe: 0 },
         guests: 4,
-        portraits: [],
       },
       {
         ...details,
@@ -2110,11 +2150,16 @@ it('marks cancelled events on the past cover grid', async () => {
         response: 'going',
         counts: { going: 9, maybe: 1 },
         guests: 10,
-        portraits: [],
       },
     ],
     next: null,
   });
+  expect(visibleText()).toContain('No upcoming events');
+  expect(visibleText()).toContain(
+    'Create one and share its link with friends.',
+  );
+  expect(visibleText()).toContain('Past');
+  expect(visibleText()).not.toContain('No events yet');
   const tiles = renderer.root.findAll(
     (node) => node.type === 'a' && node.props.className === 'event-tile',
   );
@@ -2125,6 +2170,27 @@ it('marks cancelled events on the past cover grid', async () => {
   expect(visibleText()).toMatch(/Cancelled · .*Jan/);
   expect(visibleText()).toMatch(/Jan.* · 9 went/);
   expect(tiles[0].findByType('img').props.src).toBe(details.thumbnailUrl);
+});
+
+it('says when there are no events at all, by whether the member can host', async () => {
+  for (const canCreate of [true, false]) {
+    forget();
+    await mount(createElement(EventsPage, { canCreate }));
+    expect(visibleText()).toContain('Loading events…');
+    await reply(pending('/api/events?when=upcoming'), {
+      items: [],
+      next: null,
+    });
+    expect(visibleText()).toContain('Loading events…');
+    await reply(pending('/api/events?when=past'), { items: [], next: null });
+    expect(visibleText()).toContain('No events yet');
+    expect(visibleText()).not.toContain('No upcoming events');
+    expect(visibleText().includes('Create one')).toBe(canCreate);
+    expect(
+      renderer.root.findAllByProps({ href: '#new-event' }).length > 0,
+    ).toBe(canCreate);
+    await act(async () => renderer.unmount());
+  }
 });
 
 it('shows a new member the event preview with a name field, then the event once named', async () => {

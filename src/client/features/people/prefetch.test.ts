@@ -37,7 +37,7 @@ it('prefetches exactly the reads each destination makes', () => {
   prefetchRoute('profile', 'Alice');
   prefetchRoute('profile/bob/following', 'alice');
   prefetchRoute('post/p%201', 'alice');
-  prefetchRoute('events/past', 'alice');
+  prefetchRoute('events', 'alice');
   prefetchRoute('event/e1', 'alice');
   prefetchRoute('event/e1/edit', 'alice');
   prefetchRoute(`event/${'a'.repeat(48)}`, 'alice');
@@ -49,7 +49,7 @@ it('prefetches exactly the reads each destination makes', () => {
     '/api/posts?handle=alice',
     '/api/people/bob',
     '/api/posts/p%201',
-    '/api/events?when=past',
+    '/api/events?when=upcoming',
     '/api/events/e1',
     '/api/notifications?cursor=&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1',
   ]);

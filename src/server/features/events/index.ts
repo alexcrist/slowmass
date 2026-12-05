@@ -1348,7 +1348,6 @@ export async function deleteEvent(db: D1Database, actor: string, id: string) {
 const answerCount = (status: ResponseStatus) =>
   `CASE WHEN ${hosting} OR ${answered} THEN (SELECT COUNT(*) FROM event_response r ${visibleResponder}
     WHERE r.event_id=e.id AND r.status='${status}' AND NOT ${blocked('viewer.id', 'r.user_id')}) END`;
-const LIST_PORTRAITS = 3;
 
 // Upcoming lists open events soonest first. Past lists finished and cancelled
 // events, most recent start first, so a cancellation leaves Upcoming at once.
@@ -1401,13 +1400,6 @@ export async function listEvents(
     >();
   const items = rows.results.slice(0, 20);
   const last = items.at(-1);
-  const portraits = upcoming
-    ? await listPortraits(
-        db,
-        viewer,
-        items.map((item) => item.id),
-      )
-    : new Map<string, Portrait[]>();
   return {
     items: items.map(
       ({ isHost, hostInvited, response, going, maybe, guests, ...event }) => ({
@@ -1417,7 +1409,6 @@ export async function listEvents(
         response,
         counts: going === null || maybe === null ? null : { going, maybe },
         guests,
-        portraits: portraits.get(event.id) ?? [],
       }),
     ),
     next:
@@ -1425,38 +1416,6 @@ export async function listEvents(
         ? encodeCursor({ time: last.startsAt, key: last.id })
         : null,
   };
-}
-
-type Portrait = {
-  initial: string;
-  avatarHandle: string | null;
-  avatar: string | null;
-};
-// A few Going and Maybe faces for each listed event, in one query. People
-// with a profile photo come first; the rest show their initial.
-async function listPortraits(db: D1Database, viewer: string, ids: string[]) {
-  const byEvent = new Map<string, Portrait[]>();
-  if (ids.length === 0) return byEvent;
-  const { results } = await db
-    .prepare(
-      `WITH viewer AS (SELECT ? AS id), ranked AS (
-        SELECT r.event_id AS eventId,substr(trim(rp.display_name),1,1) AS initial,
-          CASE WHEN EXISTS(SELECT 1 FROM avatar WHERE user_id=r.user_id) THEN rp.handle END AS avatarHandle,
-          ${avatarVersionColumn('r.user_id')} AS avatar,
-          ROW_NUMBER() OVER (PARTITION BY r.event_id ORDER BY
-            EXISTS(SELECT 1 FROM avatar WHERE user_id=r.user_id) DESC,
-            r.status,r.updated_at DESC,r.user_id DESC) AS position
-        FROM viewer CROSS JOIN event_response r ${visibleResponder}
-        WHERE r.event_id IN (${ids.map(() => '?').join(',')})
-          AND r.status IN ('going','maybe') AND NOT ${blocked('viewer.id', 'r.user_id')}
-      ) SELECT eventId,initial,avatarHandle,avatar FROM ranked
-      WHERE position<=${LIST_PORTRAITS} ORDER BY eventId,position`,
-    )
-    .bind(viewer, ...ids)
-    .all<Portrait & { eventId: string }>();
-  for (const { eventId, ...portrait } of results)
-    byEvent.set(eventId, [...(byEvent.get(eventId) ?? []), portrait]);
-  return byEvent;
 }
 
 // Server-visible links let crawlers fetch the limited title/cover preview.

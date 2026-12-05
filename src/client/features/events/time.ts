@@ -148,18 +148,33 @@ function dayNumber(ms: number, timeZone: string) {
   const { year, month, day } = zonedParts(ms, timeZone);
   return Date.UTC(year, month - 1, day) / 86400000;
 }
-// How soon an event starts, by the calendar in its time zone: Today,
-// Tomorrow, a weekday within the next week, then a short date. The time
-// follows separately, with its zone abbreviation when it differs.
+// How soon an event starts, by the calendar in its time zone: Now (with when
+// it ends) once it has started, then Today, Tomorrow, a weekday within the
+// next week, then a short date. The time follows separately, with its zone
+// abbreviation when it differs.
 export function eventSoon(
-  { startsAt, timeZone }: When,
+  { startsAt, endsAt, timeZone }: When,
   now = Date.now(),
 ): { day: string; time: string } {
   const days = dayNumber(startsAt, timeZone) - dayNumber(now, timeZone);
+  const clock: Intl.DateTimeFormatOptions = {
+    timeZone,
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: isViewerZone(timeZone) ? undefined : 'short',
+  };
   const format = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(undefined, { timeZone, ...options }).format(
       startsAt,
     );
+  if (startsAt <= now) {
+    if (endsAt === null) return { day: 'Now', time: `since ${format(clock)}` };
+    const end = new Intl.DateTimeFormat(
+      undefined,
+      sameDay(endsAt, now, timeZone) ? clock : { ...clock, weekday: 'short' },
+    ).format(endsAt);
+    return { day: 'Now', time: `until ${end}` };
+  }
   const day =
     days <= 0
       ? 'Today'
@@ -168,14 +183,29 @@ export function eventSoon(
         : days < 7
           ? format({ weekday: 'long' })
           : eventDay({ startsAt, timeZone }, now);
-  return {
-    day,
-    time: format({
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZoneName: isViewerZone(timeZone) ? undefined : 'short',
-    }),
-  };
+  return { day, time: format(clock) };
+}
+// The heading an upcoming event is listed under, by the calendar in its time
+// zone: Happening now, This week (the next seven days, matching the weekday
+// names above), the rest of this month, then each month, with its year when
+// it is not this one.
+export function eventGroup(
+  { startsAt, timeZone }: Omit<When, 'endsAt'>,
+  now = Date.now(),
+) {
+  if (startsAt <= now) return 'Happening now';
+  if (dayNumber(startsAt, timeZone) - dayNumber(now, timeZone) < 7)
+    return 'This week';
+  const starts = zonedParts(startsAt, timeZone);
+  const today = zonedParts(now, timeZone);
+  const month = new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    month: 'long',
+    year: starts.year === today.year ? undefined : 'numeric',
+  }).format(startsAt);
+  return starts.year === today.year && starts.month === today.month
+    ? `Later in ${month}`
+    : month;
 }
 // A short date such as "Tue, Nov 24", with the year when it is not this one.
 export function eventDay(
