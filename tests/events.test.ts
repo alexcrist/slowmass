@@ -3101,7 +3101,7 @@ it('exports a private calendar copy for hosts and event-only viewers without RSV
     );
     expect(file).toContain('LOCATION:1 Main St\r\n');
     expect(file).toContain('DESCRIPTION:Bring a dish');
-    expect(file).toContain(`URL:http://localhost:8787/#event/${id}\r\n`);
+    expect(file).toContain(`URL:http://localhost:8787/events/${id}\r\n`);
     expect(file).not.toContain(token);
     expect(file).not.toContain(url);
     expect(file).not.toContain('@example.com');
