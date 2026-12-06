@@ -17,7 +17,11 @@ export function profileHref(handle: string, tab = 'posts') {
   return `#profile/${encodeURIComponent(handle)}${tab === 'following' || tab === 'followers' ? `/${tab}` : ''}`;
 }
 export function currentRoute() {
-  const event = /^\/event\/([a-zA-Z0-9]{48})$/.exec(location.pathname);
+  // `/event/<token>` is a shared invitation link; `/events/<id>` is the
+  // credential-free link in calendar copies.
+  const event =
+    /^\/event\/([a-zA-Z0-9]{48})$/.exec(location.pathname) ??
+    /^\/events\/([0-9a-f-]{36})$/.exec(location.pathname);
   const route =
     location.hash.slice(1) || (event ? `event/${event[1]}` : 'feed');
   return route === 'requests' ? 'notifications' : route;
@@ -25,7 +29,7 @@ export function currentRoute() {
 // Hash navigation away from a shared event must remove its server path so
 // copying or reloading the new destination cannot unfurl the previous event.
 export function normalizeEventPath() {
-  if (location.pathname?.startsWith('/event/') && location.hash)
+  if (/^\/events?\//.test(location.pathname ?? '') && location.hash)
     window.history.replaceState(
       window.history.state,
       '',

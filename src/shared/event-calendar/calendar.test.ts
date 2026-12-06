@@ -30,7 +30,7 @@ it('encodes provider links with exact UTC instants across daylight saving and a 
   expect(google.searchParams.get('etz')).toBe(event.timeZone);
   expect(google.searchParams.get('location')).toBe(event.location);
   expect(google.searchParams.get('details')).toBe(
-    `${event.description}\n\n${origin}/#event/${event.id}`,
+    `${event.description}\n\n${origin}/events/${event.id}`,
   );
   expect(outlook.origin).toBe('https://outlook.live.com');
   expect(outlook.pathname).toBe('/calendar/0/deeplink/compose');
@@ -77,7 +77,7 @@ it('exports a private single event with stable identity, full details and no gue
   expect(first).toContain(
     'DESCRIPTION:Bring a dish\\; snacks\\, too.\\nMeet <outside> #2?',
   );
-  expect(first).toContain(`URL:${origin}/#event/${event.id}\r\n`);
+  expect(first).toContain(`URL:${origin}/events/${event.id}\r\n`);
   expect(first).toContain('CLASS:PRIVATE\r\n');
   expect(first).not.toMatch(/ATTENDEE:|ORGANIZER:|ATTACH:|METHOD:REQUEST/);
   expect(first).not.toContain(event.url);

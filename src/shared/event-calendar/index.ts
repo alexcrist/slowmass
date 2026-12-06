@@ -21,8 +21,9 @@ function timestamp(ms: number) {
 }
 function eventUrl(event: CalendarEvent, origin: string) {
   // Calendar copies must not carry the invitation credential. This route
-  // requires a signed-in member with existing access to the event.
-  return `${new URL(origin).origin}/#event/${encodeURIComponent(event.id)}`;
+  // requires a signed-in member with existing access to the event. A plain
+  // path, not a fragment: Google Calendar on iOS cut `#event/…` links short.
+  return `${new URL(origin).origin}/events/${encodeURIComponent(event.id)}`;
 }
 function description(event: CalendarEvent, origin: string) {
   return [event.description, eventUrl(event, origin)]

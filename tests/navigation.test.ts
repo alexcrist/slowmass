@@ -5,7 +5,11 @@ import { MemberApp } from '../src/client/features/people/MemberApp';
 import { ProfileEditor } from '../src/client/features/people/ProfileEditor';
 import { PostList } from '../src/client/features/posts/Posts';
 import { InstallApp } from '../src/client/features/install/InstallApp';
-import { currentRoute, useRoute } from '../src/client/navigation';
+import {
+  currentRoute,
+  normalizeEventPath,
+  useRoute,
+} from '../src/client/navigation';
 vi.mock('../src/client/api', () => ({
   api: vi.fn(async (path: string) =>
     path === '/api/people/self'
@@ -87,6 +91,26 @@ it('opens event share paths and keeps hash navigation and Back/Forward on the ri
     events.dispatchEvent(new Event('hashchange'));
   });
   expect(currentRoute()).toBe(`event/${token}`);
+});
+
+it('opens credential-free calendar event paths and clears them on hash navigation', () => {
+  const id = '11111111-2222-4333-8444-555555555555';
+  const address = new URL(`https://slowmass.com/events/${id}`);
+  vi.stubGlobal('location', address);
+  vi.stubGlobal('window', {
+    history: {
+      state: null,
+      replaceState: (_state: unknown, _unused: string, path: string) => {
+        address.href = new URL(path, address).href;
+      },
+    },
+  });
+  expect(currentRoute()).toBe(`event/${id}`);
+  address.hash = '#events';
+  normalizeEventPath();
+  expect(address.href).toBe('https://slowmass.com/#events');
+  address.href = 'https://slowmass.com/events/not-an-event-id';
+  expect(currentRoute()).toBe('feed');
 });
 
 it('unmounts edit forms across repeated feed/profile/settings navigation without duplicate React keys', async () => {
