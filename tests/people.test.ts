@@ -703,11 +703,23 @@ it('paginates other members’ connections after visibility filtering and rechec
 it('bounds processing attempts, deduplicates retries and cleans orphaned objects', async () => {
   const db = runtime.db as unknown as D1Database;
   const bucket = await runtime.worker.getR2Bucket('PHOTOS');
-  for (let i = 0; i < 5; i++)
+  // No per-member cap: only the app-wide daily and monthly caps apply.
+  for (let i = 0; i < 6; i++)
     expect(await reservePhoto(db, 'alice', String(i))).toBe('reserved');
   expect(await reservePhoto(db, 'alice', '0')).toBe('pending');
-  expect(await reservePhoto(db, 'alice', '6')).toBe('quota');
   expect(await reservePhoto(db, 'bob', '0')).toBe('reserved');
+  await runtime.db
+    .prepare(
+      `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<143)
+      INSERT INTO photo_attempt(id,user_id,created_at,state,processing_units)
+      SELECT 'carol:filler/'||n,'carol',?,'done',1 FROM seq`,
+    )
+    .bind(Date.now())
+    .run();
+  expect(await reservePhoto(db, 'bob', '1')).toBe('quota');
+  await runtime.db
+    .prepare("DELETE FROM photo_attempt WHERE id LIKE 'carol:filler/%'")
+    .run();
   await runtime.db
     .prepare("UPDATE photo_attempt SET state='done' WHERE id='alice:0'")
     .run();

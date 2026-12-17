@@ -63,7 +63,7 @@ Recorded November 3, 2026, when the feed and profile grids moved to loading as y
 
 Recorded November 29, 2026, when photos in event messages shipped (migration 0043).
 
-**Cause.** Each message photo is one image transformation and one stored object (about 100–600 KB at a 1600px long edge), drawn from the same allowances as posts, profile photos, and covers: five uploads per member per day, 150 per day and 3,500 transformation units per month across everyone, and the 250 MB per-member and global storage budgets. A busy event can spend the shared daily and monthly allowances that ordinary posting needs.
+**Cause.** Each message photo is one image transformation and one stored object (about 100–600 KB at a 1600px long edge), drawn from the same allowances as posts, profile photos, and covers: 150 uploads per day and 3,500 transformation units per month across everyone, and the 250 MB per-member and global storage budgets. A busy event can spend the shared daily and monthly allowances that ordinary posting needs.
 
 **Cost.** Transformations and stored bytes grow with photos posted at events; photos stay until their message or event is deleted. Media reads revalidate on every view, so each look at an event's activity reauthorizes each visible photo.
 

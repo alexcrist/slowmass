@@ -52,20 +52,9 @@ export function photoReservation(
     WHERE p.user_id=? AND m.status='active'
     AND COALESCE((SELECT SUM(processing_units) FROM photo_attempt WHERE created_at >= ?),0)+? <= 3500
     AND (SELECT COUNT(*) FROM photo_attempt WHERE created_at >= ?) < 150
-    AND (SELECT COUNT(*) FROM photo_attempt WHERE user_id=? AND created_at >= ?) < 5
     ON CONFLICT DO NOTHING`,
     )
-    .bind(
-      id,
-      now,
-      processingUnits,
-      userId,
-      month,
-      processingUnits,
-      day,
-      userId,
-      day,
-    );
+    .bind(id, now, processingUnits, userId, month, processingUnits, day);
 }
 export async function reservePhoto(
   db: D1Database,
