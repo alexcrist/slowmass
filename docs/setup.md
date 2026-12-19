@@ -79,7 +79,7 @@ The production-access request copy and support reply remain at `~/.config/slowma
 
 Nightly backups use the S3 bucket and IAM user described in [operations](operations.md#backup-creation-and-retention), with an AWS Budget `slowmass-s3-backups` alerting the operator's Gmail at 20% of $5 actual and 100% forecast S3 spend. That budget covers all S3 usage in the shared account and takes no automatic action. The workflow needs these repository secrets:
 
-- `BACKUP_CLOUDFLARE_API_TOKEN`: a Cloudflare account API token limited to D1 Edit (required for export) and Workers R2 Storage Read on this account. The existing `CLOUDFLARE_ACCOUNT_ID` repository variable supplies the account.
+- `BACKUP_CLOUDFLARE_API_TOKEN`: a Cloudflare account API token limited to D1 Edit (required for export) and Workers R2 Storage Read on this account. The existing `CLOUDFLARE_ACCOUNT_ID` repository variable supplies the account. Use an account-owned token so the job can verify its ID and obtain [R2 S3 credentials](https://developers.cloudflare.com/r2/api/tokens/#get-s3-api-credentials-from-an-api-token) in memory. Do not grant R2 writes or token administration.
 - `BACKUP_KEY`: the base64-encoded 32-byte archive key.
 - `BACKUP_AWS_ACCESS_KEY_ID` and `BACKUP_AWS_SECRET_ACCESS_KEY`: the `slowmass-backup-writer` access key.
 

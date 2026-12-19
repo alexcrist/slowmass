@@ -1,0 +1,25 @@
+name: Backup freshness
+on:
+  schedule:
+    - cron: '43 */4 * * *'
+  workflow_dispatch:
+permissions:
+  actions: read
+jobs:
+  freshness:
+    if: github.repository == 'alexcrist/slowmass'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require a successful main backup in the last 26 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Creation time is a conservative bound on the actual snapshot age.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+          if [[ -z "$latest" ]] || (( $(date -u +%s) - $(date -ud "$latest" +%s) > 26 * 3600 )); then
+            echo "::error::No successful main backup within 26 hours. Inspect Backup and dispatch a fresh run."
+            exit 1
+          fi
+          echo "Last successful backup run created at $latest"

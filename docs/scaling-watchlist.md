@@ -77,3 +77,9 @@ SELECT COUNT(*),COALESCE(SUM(s.bytes),0) FROM event_message m JOIN stored_object
 Act when message photos approach a third of the daily or monthly transformation allowance, or when members hit the upload limit at events.
 
 **Fix.** Give event photos their own per-event daily allowance, measure transformation headroom before raising shared limits, and consider letting the browser cache message photos privately like post photos (their bytes never change) once that is approved.
+
+## Nightly photo backups
+
+Every full snapshot reads one R2 object per distinct published variant and stores an independent encrypted archive in S3. On December 17, 2026, 782 sequential Wrangler downloads produced a 100.7 MB archive in an 18-minute workflow. The scheduled exporter now uses a shared client and bounded concurrency.
+
+Track download time, object count, retries and archive bytes separately from queue and setup time. If full snapshots consistently exceed five minutes or S3 storage approaches the budget alert, review the slowest stage and runner disk headroom. Consider incremental storage only if it preserves independently recoverable snapshots, write-only upload permissions and deletion within the retention window.

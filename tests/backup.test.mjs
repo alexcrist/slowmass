@@ -147,15 +147,40 @@ it.each(['legacy', 'thumbnails', 'large avatars', 'events'])(
           } else throw new Error('Unexpected command');
         `,
         );
-        const backup = (name) =>
+        await writeFile(
+          join(dir, 'fake-r2.mjs'),
+          `
+          import {readFileSync} from 'node:fs';
+          globalThis.fetch=async request=>{
+            if(typeof request==='string' && request.endsWith('/tokens/verify'))
+              return Response.json({result:{id:'synthetic',status:'active'}});
+            const key=new URL(request.url).pathname.slice('/slowmass-photos/'.length);
+            const photo=JSON.parse(readFileSync('manifest.json')).photos.find(p=>p.key===key);
+            if(!photo || process.env.MISSING===key) return new Response(null,{status:404});
+            const bytes=readFileSync('photos/'+photo.filename);
+            return new Response(bytes,{headers:{'content-length':String(bytes.length)}});
+          };
+        `,
+        );
+        const backup = (name, signed = false, missing = '') =>
           run(
             process.execPath,
             [
+              ...(signed ? ['--import', './fake-r2.mjs'] : []),
               resolve('scripts/ops/backup.mjs'),
               join(dir, name),
               join(dir, 'key'),
             ],
-            { cwd: dir },
+            {
+              cwd: dir,
+              env: {
+                ...process.env,
+                SLOWMASS_BACKUP_R2: signed ? 's3' : '',
+                CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+                CLOUDFLARE_API_TOKEN: 'synthetic',
+                MISSING: missing,
+              },
+            },
           );
         const exported = await backup('exported.enc');
         expect(JSON.parse(exported.stdout)).toMatchObject({
@@ -173,6 +198,18 @@ it.each(['legacy', 'thumbnails', 'large avatars', 'events'])(
         ).toMatchObject({
           verified: true,
           photosVerified: keys.length,
+        });
+
+        await backup('signed.enc', true);
+        expect(JSON.parse((await restore('signed.enc')).stdout)).toMatchObject({
+          verified: true,
+          photosVerified: keys.length,
+        });
+        await expect(
+          backup('stale.enc', true, 'events/aa.webp'),
+        ).rejects.toMatchObject({ code: 75 });
+        await expect(stat(join(dir, 'stale.enc'))).rejects.toMatchObject({
+          code: 'ENOENT',
         });
 
         for (const [size, photoKey] of [

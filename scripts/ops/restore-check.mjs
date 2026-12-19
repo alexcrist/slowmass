@@ -19,7 +19,9 @@ await chmod(dir, 0o700);
 try {
   const payload = join(dir, 'payload.tar.gz');
   await decrypt(resolve(archive), payload, await readKey(resolve(keyFile)));
-  const listing = await run('tar', ['-tzf', payload]);
+  const listing = await run('tar', ['-tzf', payload], {
+    maxBuffer: 32 * 1024 * 1024,
+  });
   if (
     listing.stdout
       .split('\n')
@@ -51,8 +53,9 @@ try {
   )
     throw new Error('Database integrity check failed.');
   const required = requiredPhotoKeys(db);
+  const byKey = new Map(manifest.photos.map((photo) => [photo.key, photo]));
   for (const { object_key: key } of required) {
-    const photo = manifest.photos.find((p) => p.key === key);
+    const photo = byKey.get(key);
     if (!photo || !/^[a-f0-9]{64}\.webp$/.test(photo.filename))
       throw new Error('Missing photo manifest entry.');
     const bytes = await readFile(join(dir, 'photos', photo.filename));

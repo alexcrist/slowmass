@@ -68,7 +68,8 @@ Exit: three-user API flow covers following, posting, liking, commenting, accepti
 - [ ] Finish broad mutation rate limits and operator invitation/block controls.
 - [x] Add aggregate usage inspection, bounded cleanup, cost monitoring instructions, encrypted backup/export tooling, synthetic SQL/photo restore verification, and a hosted Time Travel drill on a disposable database.
 - [x] Hand off the initial private recovery kit; the owner confirmed copying it off-device.
-- [x] Establish recurring backups: a nightly GitHub Actions job creates, verifies, and uploads encrypted archives to a write-only, seven-day S3 bucket (end-to-end local run and upload restrictions verified October 24, 2026; first scheduled run pending).
+- [x] Establish recurring backups: a nightly GitHub Actions job creates, verifies, and uploads encrypted archives to a write-only, seven-day S3 bucket (end-to-end local run and upload restrictions verified October 24, 2026).
+- [ ] Verify a periodic S3 download and restore with the offline key as described in the operations runbook.
 - [x] Add CI checks for format, lint, types, import boundaries, meaningful tests, migrations on a clean database, and production build. Pushes to `main` use the checked deployment workflow in [setup](setup.md#production-deployment).
 
 Exit: real photos survive a documented restore in a nonproduction environment; deletion remains respected. No credentials or production data appear in test artifacts or logs.
