@@ -9,7 +9,12 @@ import { account, bootstrap } from './features/account/router';
 import { avatars, avatarMedia } from './features/avatars/router';
 import { cleanupAvatars } from './features/avatars';
 import { posts, postMedia } from './features/posts/router';
-import { cleanupPosts, backfillThumbnail } from './features/posts';
+import {
+  cleanupPosts,
+  backfillThumbnail,
+  refreshSongs,
+} from './features/posts';
+import { songs, songMedia } from './features/songs/router';
 import { cleanupEmailBudgets } from './email';
 import { interactions } from './features/interactions/router';
 import { notifications, unsubscribe } from './features/notifications/router';
@@ -47,7 +52,7 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store');
   c.header(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-src https://embed.tidal.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   );
   if (
     c.env.MAINTENANCE_MODE === 'true' &&
@@ -88,6 +93,7 @@ app.route('/api/startup-diagnostics', diagnostics);
 app.route('/api/people', people);
 app.route('/api/avatar', avatars);
 app.route('/api/posts', posts);
+app.route('/api/songs', songs);
 app.route('/api/interactions', interactions);
 app.route('/api/notifications', notifications);
 app.route('/api/unsubscribe', unsubscribe);
@@ -99,6 +105,7 @@ app.route('/event', eventShares);
 app.route('/api/invite-link', inviteLinks);
 app.route('/api/bug-reports', bugReports);
 app.route('/media/posts', postMedia);
+app.route('/media/songs', songMedia);
 app.route('/media/avatar', avatarMedia);
 app.route('/media/events', eventMedia);
 // No media route is public, even before media implementation exists.
@@ -138,5 +145,6 @@ export default {
     await cleanupAuth(env.DB);
     await cleanupEmailBudgets(env.DB);
     await cleanupPostAlerts(env.DB);
+    await refreshSongs(env);
   },
 };

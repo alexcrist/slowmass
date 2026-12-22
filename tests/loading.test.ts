@@ -530,7 +530,7 @@ it('deletes only the chosen feed card while preserving other photos, open commen
   expect(renderer.root.findByType('textarea')).toBe(field);
   expect(field.props.value).toBe('Keep my draft');
   expect(
-    renderer.root.findByProps({ 'aria-label': 'Unlike photo' }),
+    renderer.root.findByProps({ 'aria-label': 'Unlike post' }),
   ).toBeDefined();
   expect(
     requests.filter((request) =>
@@ -1537,7 +1537,7 @@ it('clears previous photo details during navigation, ignores a late, aborted res
   await act(async () => {
     renderer.update(createElement(PostDetail, { id: 'old' }));
   });
-  expect(visibleText()).toContain('Loading photo…');
+  expect(visibleText()).toContain('Loading post…');
   expect(visibleText()).not.toContain('Photo new');
   // The aborted late response was never remembered; the confirmed one was,
   // and shows while it is reread.
@@ -1548,7 +1548,7 @@ it('clears previous photo details during navigation, ignores a late, aborted res
   await reply(pending('/api/posts/new'), { error: 'Photo unavailable' }, 503);
   expect(visibleText()).not.toContain('Photo new');
   await click('Retry');
-  expect(visibleText()).toContain('Loading photo…');
+  expect(visibleText()).toContain('Loading post…');
   expect(visibleText()).not.toContain('Photo unavailable');
 });
 
@@ -2316,7 +2316,7 @@ it.each([
     expect(renderer.root.findByType('h1').children).toEqual(['Post']);
     expect(renderer.root.findAllByType(PostList)).toHaveLength(0);
     expect(renderer.root.findAllByType(ProfilePage)).toHaveLength(0);
-    expect(visibleText()).toContain('Loading photo…');
+    expect(visibleText()).toContain('Loading post…');
     await reply(pending('/api/posts/second'), { post: post('second') });
     await reply(pending('/api/interactions/second/comments?'), {
       items: [],
@@ -2486,7 +2486,7 @@ it('deletes a focused post and refetches the originating feed when returning', a
   const deletion = pending('/api/posts/mine');
   expect(deletion.options?.method).toBe('DELETE');
   await reply(deletion, { ok: true });
-  expect(visibleText()).toContain('Photo deleted.');
+  expect(visibleText()).toContain('Post deleted.');
   expect(renderer.root.findAllByType('article')).toHaveLength(0);
   await go(renderer.root.findByProps({ className: 'back-control' }).props.href);
   await reply(pending('/api/posts?'), { items: [], next: null });
@@ -3189,7 +3189,7 @@ it('uses authoritative like responses without a second post request and retains 
       initial: { likeCount: 0, commentCount: 2, liked: 0 },
     }),
   );
-  await click('Like photo');
+  await click('Like post');
   expect(requests).toHaveLength(1);
   await reply(pending('/api/interactions/fast/like'), {
     ok: true,
@@ -3198,19 +3198,19 @@ it('uses authoritative like responses without a second post request and retains 
     liked: 1,
   });
   expect(
-    renderer.root.findByProps({ 'aria-label': 'Unlike photo' }).props[
+    renderer.root.findByProps({ 'aria-label': 'Unlike post' }).props[
       'aria-pressed'
     ],
   ).toBe(true);
   expect(requests).toHaveLength(1);
-  await click('Unlike photo');
+  await click('Unlike post');
   await reply(
     pending('/api/interactions/fast/like'),
     { error: 'Try again' },
     503,
   );
   expect(
-    renderer.root.findByProps({ 'aria-label': 'Unlike photo' }).props[
+    renderer.root.findByProps({ 'aria-label': 'Unlike post' }).props[
       'aria-pressed'
     ],
   ).toBe(true);

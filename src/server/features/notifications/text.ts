@@ -18,6 +18,7 @@ type Content = Pick<
   | 'key'
   | 'category'
   | 'postId'
+  | 'song'
   | 'eventId'
   | 'eventTitle'
   | 'response'
@@ -35,6 +36,7 @@ const answers = {
 export function notificationText(item: Content): NotificationText {
   const handle = item.handle ?? 'Someone';
   const name = item.displayName ?? handle;
+  const post = item.song ? 'song' : 'photo';
   const event = item.eventTitle ?? 'an event';
   // Each alert opens what it is about; requests need Activity's actions.
   const activity = '#notifications';
@@ -70,23 +72,23 @@ export function notificationText(item: Content): NotificationText {
       title: 'slowmass',
       summary:
         item.count > 1
-          ? `${handle} and ${item.count - 1} ${item.count === 2 ? 'other' : 'others'} like your photo.`
-          : `${handle} likes your photo.`,
+          ? `${handle} and ${item.count - 1} ${item.count === 2 ? 'other' : 'others'} like your ${post}.`
+          : `${handle} likes your ${post}.`,
       path: postPath,
     }),
     post: () => ({
       title: 'slowmass',
-      summary: `${handle} posted a photo.`,
+      summary: `${handle} posted a ${post}.`,
       path: postPath,
     }),
     comment: () => ({
       title: 'slowmass',
-      summary: `${handle} commented on your photo.`,
+      summary: `${handle} commented on your ${post}.`,
       path: postPath,
     }),
     thread_comment: () => ({
       title: 'slowmass',
-      summary: `${handle} also commented on a photo you commented on.`,
+      summary: `${handle} also commented on a ${post} you commented on.`,
       path: postPath,
     }),
     comment_like: () => ({

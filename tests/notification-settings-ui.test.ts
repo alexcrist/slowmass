@@ -84,16 +84,16 @@ it('shows device status and each category with its saved choices', async () => {
   await reply(0, { preferences: defaults });
   expect(checkbox('Push: Follow requests').props.checked).toBe(true);
   expect(checkbox('Email: Follow requests').props.checked).toBe(false);
-  expect(checkbox('Push: Likes on your photos').props.checked).toBe(false);
+  expect(checkbox('Push: Likes on your posts').props.checked).toBe(false);
   expect(checkbox('Email: Update blasts from hosts').props.checked).toBe(true);
   // Categories the server didn't return (an older server) aren't shown.
-  expect(text()).not.toContain('Comments on your photos');
+  expect(text()).not.toContain('Comments on your posts');
   expect(text()).toContain('Notification types');
   // Each group's table header names it, in Settings order, and labels the
   // Push and Email columns.
   expect(groupHeaders()).toEqual([
     ['People', 'Push', 'Email'],
-    ['Photos', 'Push', 'Email'],
+    ['Posts', 'Push', 'Email'],
     ['Events', 'Push', 'Email'],
   ]);
   const rows = renderer.root
@@ -105,7 +105,7 @@ it('shows device status and each category with its saved choices', async () => {
     );
   expect(rows).toEqual([
     ['Follow requests'],
-    ['Likes on your photos'],
+    ['Likes on your posts'],
     ['Update blasts from hosts'],
   ]);
 });
@@ -127,19 +127,19 @@ it('saves one choice at a time and keeps the saved state when a save fails', asy
   });
   expect(pending[1].options?.method).toBe('PUT');
   // Every choice is locked while one saves, so saves cannot race.
-  expect(checkbox('Push: Likes on your photos').props.disabled).toBe(true);
-  await toggle('Push: Likes on your photos');
+  expect(checkbox('Push: Likes on your posts').props.disabled).toBe(true);
+  await toggle('Push: Likes on your posts');
   expect(pending).toHaveLength(2);
   await reply(1, {
     preference: { category: 'request', push: true, email: true },
   });
   expect(checkbox('Email: Follow requests').props.checked).toBe(true);
-  expect(checkbox('Push: Likes on your photos').props.disabled).toBe(false);
+  expect(checkbox('Push: Likes on your posts').props.disabled).toBe(false);
 
-  await toggle('Push: Likes on your photos');
+  await toggle('Push: Likes on your posts');
   await reply(2, null, new Error('Connection interrupted.'));
   expect(text()).toContain('Connection interrupted.');
-  expect(checkbox('Push: Likes on your photos').props.checked).toBe(false);
+  expect(checkbox('Push: Likes on your posts').props.checked).toBe(false);
 });
 
 it('offers retry when settings fail to load', async () => {
@@ -202,7 +202,7 @@ it('unsubscribes as soon as it opens, names the category, and can undo', async (
   await reply(1, { category: 'comment' });
   expect(text()).toContain('Unsubscribed');
   expect(text()).toContain('You won’t get emails about');
-  expect(text()).toContain('comments on your photos');
+  expect(text()).toContain('comments on your posts');
   // Undo turns the category's email back on; a second tap waits.
   await act(async () => button('Undo').props.onClick());
   expect(pending).toHaveLength(3);

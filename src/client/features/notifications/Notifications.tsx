@@ -20,10 +20,17 @@ type Item = {
   | { kind: 'request'; handle: string }
   | { kind: 'follower'; handle: string; canFollowBack: boolean }
   | { kind: 'joined'; handle: string }
-  | { kind: 'likes'; postId: string; count: number; more: boolean }
+  | {
+      kind: 'likes';
+      postId: string;
+      song: boolean;
+      count: number;
+      more: boolean;
+    }
   | {
       kind: 'comment' | 'thread_comment' | 'comment_like';
       postId: string;
+      song: boolean;
       handle: string;
       body: string;
     }
@@ -399,8 +406,9 @@ export function Notifications({
                   {item.kind === 'likes' ? (
                     <p data-notification-key={item.key}>
                       {item.count} {item.more && 'more '}
-                      {item.count === 1 ? 'person likes' : 'people like'} your
-                      photo.
+                      {item.count === 1
+                        ? 'person likes'
+                        : 'people like'} your {item.song ? 'song' : 'photo'}.
                     </p>
                   ) : (
                     <>
@@ -409,8 +417,8 @@ export function Notifications({
                         {item.kind === 'comment_like'
                           ? 'likes your comment.'
                           : item.kind === 'thread_comment'
-                            ? 'also commented on a photo you commented on.'
-                            : 'commented on your photo.'}
+                            ? `also commented on a ${item.song ? 'song' : 'photo'} you commented on.`
+                            : `commented on your ${item.song ? 'song' : 'photo'}.`}
                       </p>
                       <p className="bio">{item.body}</p>
                     </>

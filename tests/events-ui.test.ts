@@ -1279,7 +1279,7 @@ it.each([true, false])(
       items: [],
       next: null,
     });
-    await click('Send blast');
+    await click('Send email blast');
     expect(visibleText()).toContain(
       '1 person who answered and the other hosts',
     );
@@ -1304,7 +1304,11 @@ it.each([true, false])(
               ),
           ),
       ).toHaveLength(0);
-    expect(button('Send update blast').props.disabled).toBe(true);
+    const send = renderer.root
+      .findByType('dialog')
+      .findByProps({ type: 'submit' });
+    expect(labelText(send)).toBe('Send email blast');
+    expect(send.props.disabled).toBe(true);
     // Every answer is chosen at first; hosts narrow the audience.
     const boxes = () =>
       renderer.root
@@ -1356,7 +1360,7 @@ it.each([true, false])(
 it('starts a new update blast attempt when its message changes after failure', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
-  await click('Send blast');
+  await click('Send email blast');
   const fieldId = renderer.root.findByType('dialog').findByType('textarea')
     .props.id;
   await type(fieldId, 'First update');
@@ -1392,8 +1396,7 @@ it.each([
       expect(
         renderer.root.findAllByProps({ 'aria-label': 'Host controls' }),
       ).toHaveLength(0);
-    expect(visibleText()).not.toContain('Send update blast');
-    expect(visibleText()).not.toContain('Send blast');
+    expect(visibleText()).not.toContain('Send email blast');
   },
 );
 
@@ -1766,7 +1769,7 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   expect(
     bar.findAllByType('button').map((item) => item.props['aria-label']),
   ).toEqual(['Edit event', 'Invite people', undefined, 'More event options']);
-  expect(labelText(bar.findAllByType('button')[2])).toBe('Send blast');
+  expect(labelText(bar.findAllByType('button')[2])).toBe('Send email blast');
   const rsvp = renderer.root.findByProps({
     className: 'event-section event-rsvp',
   });

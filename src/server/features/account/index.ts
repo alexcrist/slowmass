@@ -108,7 +108,8 @@ export async function cleanupAccounts(db: D1Database) {
     }
     for (const post of posts.results) {
       for (const key of new Set([post.object_key, post.thumbnail_key])) {
-        if (key)
+        // A song post's key names no stored photo.
+        if (key && !key.startsWith('song/'))
           statements.push(
             db
               .prepare(

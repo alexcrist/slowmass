@@ -1,5 +1,13 @@
 # Posting and feed screens
 
+## Song posts
+
+A song is an ordinary post whose picture is an album cover, so the feed, likes, comments, alerts, permissions, and deletion treat it like any other. `post_song` holds its details. Its `post.object_key` is `song/<post id>`, a marker that satisfies the published-post constraints but names no stored object; thumbnail backfill, photo cleanup, and backups skip it. The alternative, relaxing those constraints, would mean rebuilding `post`, whose dropped rows cascade to likes, comments, and Activity.
+
+Publishing is one request: look up the track, then insert and publish in one D1 batch. Title, artist, and cover always come from the catalog, never the client. Retrying the same ID and details returns the existing post; different details conflict. Members can post ten songs per rolling day, counted separately from photo uploads and including deleted songs.
+
+Song details are a cached copy, looked up again weekly by the 15-minute schedule, four per pass. A song TIDAL removes keeps its last known details, though its player stops working. Deleting the post or account erases them.
+
 The home feed merges the viewer’s own published posts with posts from accepted follows in newest-first order. Own posts use the same snapshot, cursor, and 12-post page limit. Eligible authors include the viewer directly; no self-follow is stored. Indexed candidate selection reads at most one page plus a sentinel per author before hydrating the final page. Drafts, failed uploads, and deleted posts remain absent; current membership, follow, and block checks still govern every other author. Profile queries remain restricted to that profile’s author.
 
 The composer selects one still image, provides a local object-URL preview, and caption, then creates a draft and uploads the photo. Object URLs are revoked when replaced or unmounted. The optional photo-description input is omitted for now; new drafts send an empty description while existing stored descriptions remain in image alt text. A stable operation ID survives network retries. Cancellation requests draft deletion; uncertain cancellation is reported honestly. Successful publication navigates to the member's profile.

@@ -9,7 +9,7 @@ export async function backfillThumbnail(env: Env) {
   const post = await env.DB.prepare(
     `SELECT p.id,p.user_id,p.object_key,p.width,p.height FROM post p
      JOIN membership m ON m.user_id=p.user_id AND m.status='active'
-     WHERE p.state='published' AND p.thumbnail_key IS NULL
+     WHERE p.state='published' AND p.thumbnail_key IS NULL AND p.object_key NOT LIKE 'song/%'
      AND NOT EXISTS(SELECT 1 FROM photo_attempt WHERE id=p.user_id||':thumbnail/'||p.id)
      ORDER BY p.published_at,p.id LIMIT 1`,
   ).first<{

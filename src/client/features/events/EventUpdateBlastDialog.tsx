@@ -52,7 +52,7 @@ export function EventUpdateBlastDialog({
     }
   }
   return (
-    <Dialog title="Send update blast" busy={busy} onClose={onClose}>
+    <Dialog title="Send email blast" busy={busy} onClose={onClose}>
       <form onSubmit={(event) => void send(event)}>
         <fieldset className="blast-audience" disabled={busy}>
           <legend className="field-label">Send to</legend>
@@ -135,7 +135,7 @@ export function EventUpdateBlastDialog({
             className="primary-button"
             disabled={busy || !body.trim() || audience.length === 0}
           >
-            {busy ? 'Sending…' : 'Send update blast'}
+            {busy ? 'Sending…' : 'Send email blast'}
           </button>
         </div>
       </form>

@@ -6,6 +6,7 @@ import { memberGate, readAsMember } from '../../auth';
 import { authConfigured } from '../../auth/options';
 import { ownProfile, findProfile } from '../people';
 import { PhotoError, privatePhoto } from '../../photos';
+import { songArtwork, SongError } from '../songs';
 import {
   createDraft,
   deletePost,
@@ -15,8 +16,10 @@ import {
   parseCursor,
   parseDraft,
   parseCaption,
+  parseSongDraft,
   publicPost,
   publishPhoto,
+  publishSong,
 } from './index';
 export const posts = new Hono<{
   Bindings: Env;
@@ -77,6 +80,37 @@ posts.post('/', bodyLimit({ maxSize: 12000 }), async (c) => {
     );
   return c.json({ id: draft.id, state });
 });
+posts.post('/song', bodyLimit({ maxSize: 12000 }), async (c) => {
+  const draft = parseSongDraft(await c.req.json().catch(() => null));
+  if (!draft)
+    return c.json(
+      { error: 'Choose a song and a caption up to 2,000 characters.' },
+      400,
+    );
+  try {
+    const state = await publishSong(c.env, c.get('userId'), draft);
+    if (state === 'missing')
+      return c.json({ error: 'That song is no longer available.' }, 404);
+    if (state === 'limited')
+      return c.json(
+        { error: 'You can post 10 songs a day. Try again tomorrow.' },
+        429,
+      );
+    if (state === 'conflict')
+      return c.json(
+        {
+          error:
+            'This post was already saved with different details. Check your profile before trying again.',
+        },
+        409,
+      );
+    return c.json({ id: draft.id, state });
+  } catch (error) {
+    if (error instanceof SongError)
+      return c.json({ error: error.message }, error.status);
+    throw error;
+  }
+});
 posts.put('/:id/photo', async (c) => {
   try {
     const state = await publishPhoto(
@@ -135,6 +169,15 @@ postMedia.get('/:id', async (c) => {
   const post = read?.value;
   if (!post || post.state !== 'published' || !post.objectKey)
     return c.notFound();
+  if (post.songArtworkId)
+    return (
+      (await songArtwork(
+        c.env,
+        post.songArtworkId,
+        size === 'grid' ? 'grid' : 'full',
+        c.executionCtx,
+      )) ?? c.notFound()
+    );
   const response = await privatePhoto(
     c.env,
     size === 'grid' ? (post.thumbnailKey ?? post.objectKey) : post.objectKey,

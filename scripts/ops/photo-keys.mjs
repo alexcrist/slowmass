@@ -19,7 +19,8 @@ export function requiredPhotoKeys(db) {
       .some((column) => column.name === 'photo_key');
   return db
     .prepare(
-      "SELECT object_key FROM post WHERE state='published' UNION SELECT object_key FROM avatar" +
+      // Song posts show an album cover that is never stored.
+      "SELECT object_key FROM post WHERE state='published' AND object_key NOT LIKE 'song/%' UNION SELECT object_key FROM avatar" +
         (thumbnails
           ? " UNION SELECT thumbnail_key AS object_key FROM post WHERE state='published' AND thumbnail_key IS NOT NULL"
           : '') +

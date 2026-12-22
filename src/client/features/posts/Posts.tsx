@@ -12,6 +12,7 @@ import { RelativeTime } from '../../ui/RelativeTime';
 import { PostActions } from './PostActions';
 import { FocusedPhoto } from '../../ui/FocusedPhoto';
 import { captionParagraphs } from './caption';
+import { SongCard, type SongDetails } from '../songs';
 type Post = {
   id: string;
   caption: string;
@@ -25,6 +26,7 @@ type Post = {
   isOwner: boolean;
   mediaUrl: string;
   thumbnailUrl: string;
+  song: SongDetails | null;
   likeCount: number;
   commentCount: number;
   liked: number;
@@ -56,7 +58,7 @@ export function PostList({
       {!loading && items?.length === 0 && (
         <p>
           {handle
-            ? 'No photos yet.'
+            ? 'No posts yet.'
             : 'No posts yet. Posts from accepted follows appear here.'}
         </p>
       )}
@@ -65,12 +67,19 @@ export function PostList({
           {items?.map((post, index) => (
             <a
               key={post.id}
-              className="grid-photo"
+              className={post.song ? 'grid-photo grid-song' : 'grid-photo'}
+              style={
+                post.song
+                  ? { backgroundColor: post.song.colors.background }
+                  : undefined
+              }
               href={postHref(post.id)}
               aria-label={
-                post.caption
-                  ? `Open post: ${post.caption.slice(0, 100)}`
-                  : `Open post by ${post.handle}`
+                post.song
+                  ? `Open song: ${post.song.title} by ${post.song.artist}`
+                  : post.caption
+                    ? `Open post: ${post.caption.slice(0, 100)}`
+                    : `Open post by ${post.handle}`
               }
             >
               <img
@@ -137,7 +146,7 @@ function PostCard({
     setCaption(post.caption);
   }
   const paragraphs = captionParagraphs(caption);
-  // Seeing the photo reads its new-photo alert.
+  // Seeing the photo or cover reads its new-post alert.
   const seen = useSeenActivity<HTMLImageElement>({ keys: [`post:${post.id}`] });
   const photo = (
     <img
@@ -166,18 +175,27 @@ function PostCard({
           />
         )}
       </header>
-      <FocusedPhoto
-        title="Post photo"
-        triggerLabel="Enlarge post photo"
-        triggerClass="post-photo-button"
-        openingZoom={1.75}
-        src={post.mediaUrl}
-        alt={post.altText || `Photo by ${post.handle}`}
-        width={post.width}
-        height={post.height}
-      >
-        {photo}
-      </FocusedPhoto>
+      {post.song ? (
+        <SongCard
+          song={post.song}
+          coverUrl={post.mediaUrl}
+          coverRef={seen}
+          priority={priority}
+        />
+      ) : (
+        <FocusedPhoto
+          title="Post photo"
+          triggerLabel="Enlarge post photo"
+          triggerClass="post-photo-button"
+          openingZoom={1.75}
+          src={post.mediaUrl}
+          alt={post.altText || `Photo by ${post.handle}`}
+          width={post.width}
+          height={post.height}
+        >
+          {photo}
+        </FocusedPhoto>
+      )}
       <div className="post-body">
         <Interactions
           key={post.id}
@@ -216,7 +234,7 @@ export function PostDetail({ id }: { id: string }) {
   );
   const post = data?.post;
   return deleted ? (
-    <p>Photo deleted.</p>
+    <p>Post deleted.</p>
   ) : error ? (
     <div>
       <p role="alert">{error}</p>
@@ -231,7 +249,7 @@ export function PostDetail({ id }: { id: string }) {
     />
   ) : (
     <p role="status" className="loading-status">
-      Loading photo…
+      Loading post…
     </p>
   );
 }

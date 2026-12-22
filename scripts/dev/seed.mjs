@@ -112,6 +112,42 @@ const comments = [
   'Tiny paws 😭',
   'Good dog.',
 ];
+// Song posts, each published after its member's first photo. The catalog
+// supplies titles and covers; colors are what the composer derives from them.
+const songs = {
+  alex: {
+    trackId: '55391790',
+    caption: 'Headphones on, dog on lap.',
+    colors: { background: '#d1d1d1', ink: '#222222', muted: '#585858' },
+  },
+  maya: {
+    trackId: '120272',
+    caption: 'On repeat all week.',
+    colors: { background: '#eec9af', ink: '#222122', muted: '#595759' },
+  },
+  jonah: {
+    trackId: '1781887',
+    caption: 'Biscuit has one dance move and this is the song for it.',
+    colors: { background: '#d7d9ca', ink: '#1e2225', muted: '#575c5e' },
+  },
+  theo: {
+    trackId: '356276483',
+    caption: '',
+    colors: { background: '#bbd5e8', ink: '#1e212d', muted: '#545765' },
+  },
+  lena: {
+    trackId: '390695112',
+    caption: 'For the drive home from the beach.',
+    colors: { background: '#b4d6f3', ink: '#182134', muted: '#4d586e' },
+  },
+};
+const songComments = [
+  'This one never gets old.',
+  'Okay, playing this on the way home.',
+  'You have the best taste.',
+  'Instant mood.',
+  'Adding this to the park playlist.',
+];
 // Events give the bootstrap member every relationship the Events tab shows:
 // hosting with a co-host, co-hosting, answered, invited (link opened only),
 // asked to co-host, cancelled, and past. Days are relative to today;
@@ -375,7 +411,33 @@ await withWorker(async () => {
     accepted.add(`${follower}>${target}`);
   }
 
-  console.log('Posting photos…');
+  // Likes and comments from the members who can see a post.
+  async function react(id, m, i, phrases) {
+    const viewers = members
+      .map((v) => v.handle)
+      .filter((h) => accepted.has(`${h}>${m.handle}`));
+    for (const [k, viewer] of viewers.entries()) {
+      if ((i + k) % 3 !== 2)
+        await api(viewer, 'PUT', `/api/interactions/${id}/like`);
+      if (k === 0 || (i + k) % 2 === 0)
+        await api(viewer, 'POST', `/api/interactions/${id}/comments`, {
+          id: randomUUID(),
+          body: pick(phrases, i * 3 + k),
+        });
+    }
+    if (viewers.length && i % 3 === 0)
+      await api(m.handle, 'POST', `/api/interactions/${id}/comments`, {
+        id: randomUUID(),
+        body: 'Ha, thank you!',
+      });
+  }
+
+  const withSongs = Boolean(vars.TIDAL_CLIENT_ID && vars.TIDAL_CLIENT_SECRET);
+  console.log(
+    withSongs
+      ? 'Posting photos and songs…'
+      : 'Posting photos… (set TIDAL_CLIENT_ID and TIDAL_CLIENT_SECRET in .dev.vars to add songs)',
+  );
   let i = 0;
   for (const m of members)
     for (let n = 0; n < (postsPerMember[m.handle] ?? defaultPosts); n++, i++) {
@@ -386,23 +448,15 @@ await withWorker(async () => {
         altText: '',
       });
       await api(m.handle, 'PUT', `/api/posts/${id}/photo`, await photo());
-      const viewers = members
-        .map((v) => v.handle)
-        .filter((h) => accepted.has(`${h}>${m.handle}`));
-      for (const [k, viewer] of viewers.entries()) {
-        if ((i + k) % 3 !== 2)
-          await api(viewer, 'PUT', `/api/interactions/${id}/like`);
-        if (k === 0 || (i + k) % 2 === 0)
-          await api(viewer, 'POST', `/api/interactions/${id}/comments`, {
-            id: randomUUID(),
-            body: pick(comments, i * 3 + k),
-          });
-      }
-      if (viewers.length && i % 3 === 0)
-        await api(m.handle, 'POST', `/api/interactions/${id}/comments`, {
-          id: randomUUID(),
-          body: 'Ha, thank you!',
+      await react(id, m, i, comments);
+      if (n === 0 && withSongs && songs[m.handle]) {
+        const songId = randomUUID();
+        await api(m.handle, 'POST', '/api/posts/song', {
+          id: songId,
+          ...songs[m.handle],
         });
+        await react(songId, m, i, songComments);
+      }
     }
 });
 // Each member may start five photo uploads a day, which profiles and posts

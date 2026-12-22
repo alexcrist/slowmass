@@ -38,6 +38,7 @@ const sourceComment = `CASE e.kind WHEN 'thread_comment' THEN substr(e.event_key
  WHEN 'comment_like' THEN substr(e.event_key,14,36) END`;
 const sourcePost = `CASE WHEN e.kind IN ('thread_comment','comment_like')
  THEN (SELECT post_id FROM comment WHERE id=${sourceComment}) ELSE e.post_id END`;
+const isSong = `EXISTS(SELECT 1 FROM post_song WHERE post_id=${sourcePost})`;
 const commentActivity = `EXISTS(SELECT 1 FROM comment c JOIN post p ON p.id=c.post_id
  JOIN membership owner ON owner.user_id=p.user_id AND owner.status='active'
  WHERE c.id=${sourceComment} AND c.deleted_at IS NULL AND p.state='published'
@@ -98,6 +99,8 @@ export type Notification = {
     // A followed member's new photo, delivered by push and email only.
     | 'post';
   postId: string | null;
+  // Whether that post is a song rather than a photo.
+  song: boolean;
   eventId: string | null;
   eventTitle: string | null;
   // The guest's current answer, or the kind of event message.
@@ -182,7 +185,7 @@ export async function notificationPage(
     WHERE e.recipient_id=? AND ${kindFilter(kinds)} AND ${filter === 'requests' ? "e.kind='request' AND" : ''}
     (e.created_at,e.event_key)<(?,?) AND ${eligible}
     ORDER BY e.created_at DESC,e.event_key DESC LIMIT 21
-  ) SELECT e.event_key AS key,e.kind,${sourcePost} AS postId,${eventId} AS eventId,
+  ) SELECT e.event_key AS key,e.kind,${sourcePost} AS postId,${isSong} AS song,${eventId} AS eventId,
     (SELECT title FROM event WHERE id=${eventId}) AS eventTitle,
     CASE WHEN e.kind='event_response' THEN (SELECT status FROM event_response WHERE event_id=${eventId} AND user_id=e.actor_id) END AS response,
     CASE WHEN e.kind='event_message' THEN (SELECT kind FROM event_message WHERE id=substr(e.event_key,15)) END AS messageKind,
@@ -213,7 +216,11 @@ export async function notificationPage(
     )
     .bind(actor, cursor?.time ?? Number.MAX_SAFE_INTEGER, cursor?.key ?? '')
     .all<
-      Omit<Notification, 'unread' | 'canFollowBack' | 'more' | 'hosting'> & {
+      Omit<
+        Notification,
+        'song' | 'unread' | 'canFollowBack' | 'more' | 'hosting'
+      > & {
+        song: number;
         unread: number;
         canFollowBack: number;
         more: number;
@@ -222,6 +229,7 @@ export async function notificationPage(
     >();
   const items = rows.results.slice(0, 20).map((item) => ({
       ...item,
+      song: Boolean(item.song),
       unread: Boolean(item.unread),
       canFollowBack: Boolean(item.canFollowBack),
       more: Boolean(item.more),
@@ -350,6 +358,7 @@ export type DescribedNotification = {
   kind: Notification['kind'];
   category: ActivityCategory;
   postId: string | null;
+  song: boolean;
   eventId: string | null;
   eventTitle: string | null;
   response: Notification['response'];
@@ -373,7 +382,7 @@ export async function describeNotification(
 ): Promise<DescribedNotification | null> {
   const row = await db
     .prepare(
-      `SELECT e.event_key AS key,e.kind,c.id AS category,${sourcePost} AS postId,${eventId} AS eventId,
+      `SELECT e.event_key AS key,e.kind,c.id AS category,${sourcePost} AS postId,${isSong} AS song,${eventId} AS eventId,
     (SELECT title FROM event WHERE id=${eventId}) AS eventTitle,
     CASE WHEN e.kind='event_response' THEN (SELECT status FROM event_response WHERE event_id=${eventId} AND user_id=e.actor_id) END AS response,
     (SELECT handle FROM profile WHERE user_id=e.actor_id) AS handle,
@@ -393,7 +402,8 @@ export async function describeNotification(
     )
     .bind(version, recipient, key)
     .first<
-      Omit<DescribedNotification, 'unread' | 'push' | 'email'> & {
+      Omit<DescribedNotification, 'song' | 'unread' | 'push' | 'email'> & {
+        song: number;
         unread: number;
         push: number;
         email: number;
@@ -402,6 +412,7 @@ export async function describeNotification(
   return row
     ? {
         ...row,
+        song: Boolean(row.song),
         unread: Boolean(row.unread),
         push: Boolean(row.push),
         email: Boolean(row.email),

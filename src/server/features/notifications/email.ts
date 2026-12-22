@@ -61,6 +61,7 @@ async function describeBlastCopy(
         kind: 'event_message',
         category: 'update_blast',
         postId: null,
+        song: false,
         response: null,
         count: 1,
         unread: true,

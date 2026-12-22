@@ -2,6 +2,16 @@
 
 Known costs that are negligible at current usage but grow with it. Each entry says where the cost comes from, how to tell it matters, and the planned fix. Nothing here is scheduled; revisit when usage grows quickly or a measurement crosses the stated signal.
 
+## TIDAL catalog limits
+
+Recorded December 21, 2026, when song posts were built.
+
+**Cause.** Each search pause, song publication, and weekly refresh makes one TIDAL request, all under one app credential. TIDAL returned 429 for two of eight simultaneous requests. The refresh covers four songs per 15 minutes, about 2,700 a week.
+
+**Signal.** Members report busy searches, `songs.catalog_failed` or `songs.cover_failed` appears in logs, or `SELECT COUNT(*) FROM post_song WHERE track_id!=''` passes 2,000.
+
+**Fix.** Cache search results briefly in the Workers cache, then raise the refresh batch or spread it.
+
 ## Hidden unread notifications
 
 Recorded October 24, 2026, from the notification audit.

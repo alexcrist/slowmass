@@ -1,4 +1,5 @@
 export { backfillThumbnail } from './thumbnails';
+export { parseSongDraft, publishSong, refreshSongs } from './songs';
 import type { Env } from '../../env';
 import { PhotoError, avatarVersionColumn, processPhoto } from '../../photos';
 import {
@@ -181,8 +182,9 @@ const countColumns = ` (SELECT COUNT(*) FROM post_like l JOIN membership lm ON l
 const columns = (
   includeCounts = true,
 ) => `p.id,p.caption,p.alt_text AS altText,p.width,p.height,p.published_at AS publishedAt,p.state,p.object_key AS objectKey,p.thumbnail_key AS thumbnailKey,profile.handle,profile.display_name AS displayName,${avatarVersionColumn('p.user_id')} AS avatar,p.user_id AS ownerId,
+ song.track_id AS songTrackId,song.title AS songTitle,song.artist AS songArtist,song.artwork_id AS songArtworkId,song.background AS songBackground,song.ink AS songInk,song.muted AS songMuted,
  ${includeCounts ? countColumns : '0 AS likeCount,0 AS liked,0 AS commentCount'}`;
-const joins = `CROSS JOIN viewer v JOIN profile ON profile.user_id=p.user_id JOIN membership m ON m.user_id=p.user_id LEFT JOIN follow f ON f.target_id=p.user_id AND f.follower_id=v.id`;
+const joins = `CROSS JOIN viewer v JOIN profile ON profile.user_id=p.user_id JOIN membership m ON m.user_id=p.user_id LEFT JOIN follow f ON f.target_id=p.user_id AND f.follower_id=v.id LEFT JOIN post_song song ON song.post_id=p.id`;
 const select = (includeCounts = true) =>
   `WITH viewer AS (SELECT ? AS id) SELECT ${columns(includeCounts)} FROM post p ${joins}`;
 export type PostRow = {
@@ -202,17 +204,50 @@ export type PostRow = {
   likeCount: number;
   commentCount: number;
   liked: number;
+  // All null for a photo post.
+  songTrackId: string | null;
+  songTitle: string | null;
+  songArtist: string | null;
+  songArtworkId: string | null;
+  songBackground: string | null;
+  songInk: string | null;
+  songMuted: string | null;
 };
 export function publicPost(row: PostRow, actor: string) {
-  const { objectKey, thumbnailKey, ownerId, ...post } = row;
+  const {
+    objectKey,
+    thumbnailKey,
+    ownerId,
+    songTrackId,
+    songTitle,
+    songArtist,
+    songArtworkId,
+    songBackground,
+    songInk,
+    songMuted,
+    ...post
+  } = row;
   void objectKey;
+  void songArtworkId;
   return {
     ...post,
     isOwner: ownerId === actor,
+    song: songTrackId
+      ? {
+          trackId: songTrackId,
+          title: songTitle,
+          artist: songArtist,
+          colors: {
+            background: songBackground,
+            ink: songInk,
+            muted: songMuted,
+          },
+        }
+      : null,
     mediaUrl: row.state === 'published' ? `/media/posts/${row.id}` : null,
     thumbnailUrl:
       row.state === 'published'
-        ? `/media/posts/${row.id}${thumbnailKey ? '?size=grid' : ''}`
+        ? `/media/posts/${row.id}${thumbnailKey || songTrackId ? '?size=grid' : ''}`
         : null,
   };
 }
@@ -336,7 +371,7 @@ export async function deletePost(db: D1Database, actor: string, id: string) {
   const result = await db.batch([
     db
       .prepare(
-        'INSERT INTO photo_cleanup(object_key,not_before) SELECT object_key,? FROM post WHERE id=? AND user_id=? AND object_key IS NOT NULL ON CONFLICT DO NOTHING',
+        "INSERT INTO photo_cleanup(object_key,not_before) SELECT object_key,? FROM post WHERE id=? AND user_id=? AND object_key NOT LIKE 'song/%' ON CONFLICT DO NOTHING",
       )
       .bind(Date.now(), id, actor),
     db

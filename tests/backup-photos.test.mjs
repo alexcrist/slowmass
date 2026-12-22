@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { requiredPhotoKeys } from '../scripts/ops/photo-keys.mjs';
 import { downloadPhotos, r2Reader } from '../scripts/ops/backup-photos.mjs';
 
 vi.mock('node:timers/promises', () => ({
@@ -111,4 +113,13 @@ it('rejects an oversized response before writing bytes', async () => {
   );
   const read = await r2Reader(account, 'fake-token');
   await expect(read(key)).rejects.toMatchObject({ retrySnapshot: false });
+});
+it('leaves song covers, which are never stored, out of backups', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE post(object_key TEXT,state TEXT);
+    CREATE TABLE avatar(object_key TEXT);
+    INSERT INTO post VALUES('posts/a.webp','published'),('song/b','published')`);
+  expect(requiredPhotoKeys(db).map((row) => row.object_key)).toEqual([
+    'posts/a.webp',
+  ]);
 });

@@ -93,7 +93,7 @@ export function Interactions({
           <button
             className="icon-button"
             disabled={busy}
-            aria-label={counts.liked ? 'Unlike photo' : 'Like photo'}
+            aria-label={counts.liked ? 'Unlike post' : 'Like post'}
             aria-pressed={Boolean(counts.liked)}
             onClick={() => void like()}
           >

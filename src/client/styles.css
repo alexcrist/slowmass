@@ -874,6 +874,313 @@ a.notification-person:hover {
   background: transparent;
   cursor: zoom-in;
 }
+/* A song post: the album cover on its own colors. Both sides are the same
+   square with one line of text below, so turning never changes the height. */
+.song-card {
+  --song-size: min(300px, 100cqw - 72px);
+  margin-inline: 16px;
+  padding: 28px 0 10px;
+  border-radius: 6px;
+  background: var(--song-background);
+  color: var(--song-ink);
+  overflow: hidden;
+}
+.song-card :focus-visible {
+  outline-color: var(--song-ink);
+}
+.song-flipper {
+  position: relative;
+  width: var(--song-size);
+  height: calc(var(--song-size) + 50px);
+  margin: 0 auto;
+  perspective: 1200px;
+}
+/* The card and the player are separate layers making the same uninterrupted
+   turn, so loading the player cannot disturb the card. SongCard starts to
+   reveal the player halfway, once the back faces forward. */
+.song-turn,
+.song-player {
+  position: absolute;
+  transition: transform 480ms cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+.song-turn {
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.song-card[data-turned] .song-turn {
+  transform: rotateY(180deg);
+}
+/* Ends without a transform, so the player is then an ordinary frame. */
+.song-card:not([data-turned]) .song-player {
+  transform: rotateY(-180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .song-turn,
+  .song-player {
+    transition: none;
+  }
+}
+.song-side {
+  position: absolute;
+  inset: 0;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.song-back {
+  transform: rotateY(180deg);
+}
+.song-cover,
+.song-placeholder {
+  display: block;
+  position: relative;
+  width: var(--song-size);
+  height: var(--song-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 18%),
+    0 14px 34px rgb(0 0 0 / 28%);
+}
+.song-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: contain;
+}
+/* The back's card, in the cover's dark color. TIDAL's own 12px card fades in
+   exactly over it. */
+.song-placeholder {
+  border-radius: 12px;
+  background: var(--song-ink);
+}
+@keyframes song-loading {
+  from {
+    opacity: 0;
+  }
+}
+.song-player {
+  top: 0;
+  left: 0;
+  width: var(--song-size);
+  height: var(--song-size);
+  border-radius: 12px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.song-player[data-ready] {
+  pointer-events: auto;
+}
+.song-player p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--song-background);
+  font-size: 14px;
+  /* A quick load never shows the words. */
+  animation: song-loading 200ms 900ms both;
+}
+/* TIDAL draws a hairline around its card, so the frame is 2px larger on each
+   side and that edge is trimmed. color-scheme keeps the frame transparent on
+   devices in dark mode. */
+.song-player iframe {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  border: 0;
+  color-scheme: light dark;
+  opacity: 0;
+}
+.song-player[data-ready] iframe {
+  opacity: 1;
+  transition: opacity 240ms;
+}
+.song-line {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin: 6px 0 0;
+  padding: 0 2px;
+  color: var(--song-muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.song-line > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.song-line strong {
+  margin-right: 4px;
+  color: var(--song-ink);
+  font-weight: 600;
+}
+.song-controls {
+  justify-content: space-between;
+}
+.song-controls > :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 44px;
+  margin: 0 -12px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--song-muted);
+  text-decoration: none;
+}
+.song-controls > a {
+  color: var(--song-ink);
+  font-weight: 600;
+}
+.song-controls > :is(button, a):focus-visible {
+  outline-offset: -4px;
+}
+/* Quiet text on the album color, without the app's gray button hover. */
+.song-controls > :is(button, a):hover {
+  background: none;
+}
+/* The empty card in New post, with the photo area's dashed placeholder. */
+.song-card-empty {
+  --song-background: var(--hover);
+  --song-ink: var(--ink);
+  --song-muted: #666;
+}
+.song-card-empty .song-cover {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  border: 1.5px dashed var(--editable-line, var(--control-line));
+  box-shadow: none;
+  color: var(--song-muted);
+  font-size: 15px;
+}
+.song-card-empty .song-cover svg {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 4px;
+}
+.song-card-empty .song-cover strong {
+  color: var(--ink);
+  font-size: 17px;
+}
+.song-card-empty .song-cover:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .post-compose .song-front {
+    animation: song-arrive 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes song-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+/* A steady height keeps the dialog still as results change. Only the results
+   scroll; they reach the dialog's edges, past its 20px padding, so the
+   scrollbar sits at the side and never beside the field. */
+.song-picker {
+  display: flex;
+  flex-direction: column;
+  height: min(520px, 100dvh - 160px);
+  margin: 16px 0 -20px;
+}
+.song-results {
+  flex: 1;
+  min-height: 0;
+  margin: 12px -20px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.song-results > p {
+  margin: 8px 20px;
+}
+.song-picker input {
+  flex: none;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 3px;
+  background: var(--paper);
+  font-size: 16px;
+}
+.song-picker ul {
+  margin: 0;
+  padding: 0 0 12px;
+  list-style: none;
+}
+.song-picker li > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 20px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.song-picker li > button:focus-visible {
+  outline-offset: -2px;
+}
+.song-picker li > button:enabled:hover {
+  background: var(--hover);
+}
+.song-picker li img {
+  flex: none;
+  border-radius: 3px;
+  background: var(--hover);
+}
+.song-picker li button > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.song-picker li button > span > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.song-picker li button > span > span {
+  color: var(--muted);
+  font-size: 15px;
+}
+.compose-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 16px 16px 0;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--hover);
+}
+.compose-tabs [role='tab'] {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #666;
+  font-weight: 600;
+}
+.compose-tabs [role='tab'][aria-selected='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
 @media (max-width: 899px) {
   .masthead {
     padding: 6px 16px;
@@ -1259,6 +1566,19 @@ summary.settings-row::after {
   object-fit: cover;
   display: block;
 }
+/* The feed's song card in miniature, so songs stand apart from photos. */
+.grid-song {
+  display: grid;
+  place-items: center;
+}
+.grid-song img {
+  width: 68%;
+  height: 68%;
+  border-radius: 4px;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 18%),
+    0 6px 14px rgb(0 0 0 / 28%);
+}
 .post-interactions {
   /* Shared icon-to-count and between-group spacing for the post action row. */
   --reaction-count-gap: 7.2px;
@@ -1508,6 +1828,10 @@ img.composer-avatar {
   border-radius: 8px;
   background: var(--paper);
   color: var(--ink);
+}
+/* Focus can land on the dialog itself, which is not a control. */
+.app-dialog:focus-visible {
+  outline: none;
 }
 .app-dialog::backdrop {
   background: var(--overlay);
@@ -2580,13 +2904,16 @@ img.composer-avatar {
   box-shadow: 0 12px 40px rgb(0 0 0 / 22%);
   backdrop-filter: blur(14px) saturate(1.15);
 }
-/* Hosts' controls: four equal buttons, each an icon over its label. */
+/* Hosts' controls: four buttons, each an icon over its one-line label. They
+   share the width, and the longest label takes what it needs. */
 .event-host-bar {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  display: flex;
   gap: 4px;
   padding: 6px;
+}
+.event-host-bar > * {
+  flex: 1 1 0;
+  min-width: max-content;
 }
 .event-host-bar > button,
 .event-host-bar .overflow-menu-container > .icon-button {
@@ -2616,6 +2943,10 @@ img.composer-avatar {
 @media (max-width: 899px) {
   .photo-screen .event-details > .event-heading {
     padding-inline: 0;
+  }
+  /* The bar sits outside the padded details, so it needs its own margin. */
+  .photo-screen .event-host-bar {
+    margin-inline: 16px;
   }
 }
 /* Sticky within the page scroller, which ends above the phone navigation. */

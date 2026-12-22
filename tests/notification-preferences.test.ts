@@ -398,7 +398,7 @@ it('alerts followers who ask about new photos, never through Activity', async ()
   expect(sent[0].text).toContain('Synthetic caption');
   expect(sent[0].text).toContain('http://localhost:8787/#post/fresh');
   expect(sent[0].text).toContain(
-    'Stop emails about new photos from people you follow',
+    'Stop emails about new posts from people you follow',
   );
   // Seeing the photo first acknowledges its alert, so it is never emailed.
   await publish('seen');

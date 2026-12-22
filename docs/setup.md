@@ -37,6 +37,17 @@ The command prints aggregate counts and fails on collisions. Its default without
 
 The signed-out homepage includes a small description and Privacy link at the bottom, also present in its pre-JavaScript HTML. The standalone `public/privacy/index.html` page serves at `/privacy/` without authentication or JavaScript. Its plain-language notice covers data use, Google identity, providers, sharing, deletion, retention, and the operator contact, with explicit promises that members own their content, data use is limited to operating the app, and data is never sold/rented, shared with advertisers/data brokers, or fed to AI. Keep its claims aligned with actual app and operational behavior, including manual backup cleanup. Google Auth Platform → Branding already uses `https://slowmass.com/privacy/`. Branding approval does not prove hosted authentication: complete real-account login verification in addition to the deployed controls and HTTP checks.
 
+## Song search
+
+Song posts need a TIDAL developer app (client credentials only; no redirect URL or member sign-in). Create it in the [TIDAL developer dashboard](https://developer.tidal.com/dashboard), then install both production values, entering them at the prompts:
+
+```sh
+npx wrangler secret put TIDAL_CLIENT_ID --env production
+npx wrangler secret put TIDAL_CLIENT_SECRET --env production
+```
+
+For local use, set the same names in `.dev.vars`. To rotate, reset the secret in the dashboard and install it again. Until both exist, song search reports that songs are not available yet; nothing else is affected.
+
 ## Email delivery
 
 Sign-in mail is sent through Amazon SES; see [Amazon SES](#amazon-ses) for the provisioned account. In the ignored `.dev.vars` file, enter the SES sending user's access key and your desired sending address. The IAM policy only permits `hello@slowmass.com`, so local development sends real email from the same identity; other sender addresses fail with `AccessDeniedException`. Use `EMAIL_REPLY_TO` for an optional personal reply inbox. Set `BOOTSTRAP_EMAIL` to the address you will use for the first account. Its first successful email verification establishes the root member. Once any membership exists, this setting cannot create another root. Every later member requires an active member's invitation.

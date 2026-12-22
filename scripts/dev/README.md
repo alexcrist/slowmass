@@ -6,4 +6,6 @@ The bootstrap member uses `BOOTSTRAP_EMAIL` from `.dev.vars` with the username `
 
 The script writes users, invitations, memberships, and short-lived sessions directly, signing session cookies with Better Auth's `makeSignature` and `AUTH_SECRET`, as the integration-test runtime does. Those sessions are deleted before the script exits. All content is created at seed time, so timestamps read as just now; rewriting them would have to keep Activity, receipts, and push-delivery triggers consistent.
 
+Five members, including the bootstrap member, also post a song, so songs appear throughout its feed. This needs the optional `TIDAL_CLIENT_ID` and `TIDAL_CLIENT_SECRET` in `.dev.vars` and network access; without them, seeding continues with photos only.
+
 Photos are random dogs from the public [dog.ceo API](https://dog.ceo/dog-api/) (Stanford Dogs dataset images), downloaded once into `.wrangler/seed-photos/` and reused by later runs. They are for local development only. Do not commit them or use them in tests or production. Delete that directory to fetch a new set. The first run needs network access; failures stop the script rather than seeding partial content silently.

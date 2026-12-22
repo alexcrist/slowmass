@@ -228,6 +228,9 @@ export async function testRuntime(
   },
   migrationCount?: number,
   google?: (request: Request) => Promise<{ status: number; body: string }>,
+  tidal?: (
+    request: Request,
+  ) => Promise<{ status: number; body: string; type?: string }>,
 ) {
   const assetShell = await readFile('index.html', 'utf8');
   const script = await workerScript();
@@ -260,6 +263,12 @@ export async function testRuntime(
               GOOGLE_CLIENT_SECRET: 'synthetic-google-secret',
             }
           : {}),
+        ...(tidal
+          ? {
+              TIDAL_CLIENT_ID: 'synthetic-tidal-client',
+              TIDAL_CLIENT_SECRET: 'synthetic-tidal-secret',
+            }
+          : {}),
         SES_ACCESS_KEY_ID: 'test-key',
         SES_SECRET_ACCESS_KEY: 'test-secret',
         EMAIL_FROM: 'test@example.com',
@@ -282,6 +291,18 @@ export async function testRuntime(
           return new RuntimeResponse(result.body, {
             status: result.status,
             headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (
+          tidal &&
+          /^https:\/\/(?:auth|openapi|resources)\.tidal\.com\//.test(
+            request.url,
+          )
+        ) {
+          const result = await tidal(request);
+          return new RuntimeResponse(result.body, {
+            status: result.status,
+            headers: { 'Content-Type': result.type ?? 'application/json' },
           });
         }
         if (push && request.url.startsWith('https://fcm.googleapis.com/')) {

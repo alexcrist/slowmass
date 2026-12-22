@@ -13,3 +13,7 @@ BOOTSTRAP_EMAIL=
 # Optional Google OAuth web client for http://localhost:8787 (not production).
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+
+# Optional TIDAL developer app for song posts (docs/setup.md).
+TIDAL_CLIENT_ID=
+TIDAL_CLIENT_SECRET=

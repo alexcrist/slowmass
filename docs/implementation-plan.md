@@ -101,6 +101,12 @@ Exit: an invited friend can sign in, post, follow another friend, and interact w
 
 Implemented behavior, permissions, and failure handling live in the [client events](../src/client/features/events/README.md), [server events](../src/server/features/events/README.md), and [calendar formatting](../src/shared/event-calendar/README.md) READMEs.
 
+## 8. Song posts
+
+- [x] Add song posts: TIDAL search and links, colors from the cover, the turning card with TIDAL's preview player, Photo/Song tabs, a separate daily limit, and song wording in Activity, push, and email (migration 0045). Verified with unit, component, and Workers/D1 tests against a simulated TIDAL, plus one live catalog lookup from development.
+- [x] Install the production TIDAL credentials.
+- [ ] Rotate the TIDAL client secret, then confirm a real song post on the owner's phone and computer.
+
 ## Remaining operational verification
 
 - [x] Provision the SES sender identity, DNS authentication, à-la-carte pricing, account suppression, and confirmed bounce/complaint alerts; verify both feedback paths with the SES mailbox simulator.

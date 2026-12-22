@@ -398,7 +398,7 @@ export function EventPage({
               onClick={() => setDialog('update-blast')}
             >
               <BlastIcon />
-              Send blast
+              Send email blast
             </button>
           )}
           <OverflowMenu

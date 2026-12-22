@@ -4,6 +4,7 @@ import { notificationText, pushBody } from './text';
 const base = {
   key: 'comment:c1',
   postId: 'p1',
+  song: false,
   eventId: null,
   eventTitle: null,
   response: null,
@@ -111,4 +112,15 @@ it('quotes member text in push without splitting characters', () => {
   expect(pushBody(notificationText({ ...base, category: 'request' }))).toBe(
     'alice requested to follow you.',
   );
+});
+
+it('calls a song post a song', () => {
+  const summary = (category: 'likes' | 'comment' | 'thread_comment' | 'post') =>
+    notificationText({ ...base, category, song: true }).summary;
+  expect(summary('likes')).toBe('alice likes your song.');
+  expect(summary('comment')).toBe('alice commented on your song.');
+  expect(summary('thread_comment')).toBe(
+    'alice also commented on a song you commented on.',
+  );
+  expect(summary('post')).toBe('alice posted a song.');
 });

@@ -12,6 +12,8 @@ export interface Env {
   BOOTSTRAP_EMAIL?: string;
   SES_ACCESS_KEY_ID?: string;
   SES_SECRET_ACCESS_KEY?: string;
+  TIDAL_CLIENT_ID?: string;
+  TIDAL_CLIENT_SECRET?: string;
   EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
   PUSH_PUBLIC_KEY?: string;
