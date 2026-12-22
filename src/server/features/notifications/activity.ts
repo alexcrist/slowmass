@@ -14,10 +14,22 @@ const latestLike = `SELECT n.actor_id FROM activity_source n
 // 'event_message:<message>', 'host_invite:<event>' and 'host_accepted:<event>.<member>'.
 // Event activity follows event access: a published event whose creator is
 // active and unblocked, which the recipient still hosts or has answered.
+// Likes on event activity share the 'comment_like' kind, and so its setting:
+// 'event_message_like:<message>.<liker>' and
+// 'event_response_like:<event>.<member>.<liker>'.
+const likesMessage = `substr(e.event_key,1,19)='event_message_like:'`;
+const likesResponse = `substr(e.event_key,1,20)='event_response_like:'`;
+const likesEvent = `(e.kind='comment_like' AND (${likesMessage} OR ${likesResponse}))`;
+const shownKind = `CASE WHEN ${likesEvent} THEN 'event_like' ELSE e.kind END`;
 const eventId = `CASE e.kind WHEN 'event_response' THEN substr(e.event_key,16,36)
  WHEN 'event_message' THEN (SELECT event_id FROM event_message WHERE id=substr(e.event_key,15))
  WHEN 'host_invite' THEN substr(e.event_key,13,36)
- WHEN 'host_accepted' THEN substr(e.event_key,15,36) END`;
+ WHEN 'host_accepted' THEN substr(e.event_key,15,36)
+ WHEN 'comment_like' THEN CASE WHEN ${likesResponse} THEN substr(e.event_key,21,36)
+   WHEN ${likesMessage} THEN (SELECT event_id FROM event_message WHERE id=substr(e.event_key,20,36)) END END`;
+// The event message a notification is about.
+const sourceMessage = `CASE WHEN e.kind='event_message' THEN substr(e.event_key,15)
+ WHEN ${likesEvent} AND ${likesMessage} THEN substr(e.event_key,20,36) END`;
 const eventAccess = `ev.state='published'
  AND EXISTS(SELECT 1 FROM membership c WHERE c.user_id=ev.creator_id AND c.status='active')
  AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=e.recipient_id AND target_id=ev.creator_id) OR (blocker_id=ev.creator_id AND target_id=e.recipient_id))`;
@@ -33,6 +45,12 @@ const hostInvitation = `EXISTS(SELECT 1 FROM event ev WHERE ev.id=substr(e.event
        WHERE i.event_id=ev.id AND i.user_id=e.recipient_id AND i.invited_by=e.actor_id AND i.link_id=ev.link_id)
      AND EXISTS(SELECT 1 FROM follow WHERE status='accepted'
        AND ((follower_id=e.actor_id AND target_id=e.recipient_id) OR (follower_id=e.recipient_id AND target_id=e.actor_id))))))`;
+// The like row goes when its message or answer does.
+const eventLike = `EXISTS(SELECT 1 FROM event ev
+ JOIN event_activity_like l ON l.event_id=ev.id AND l.user_id=e.actor_id
+   AND l.entry_key=CASE WHEN ${likesMessage} THEN 'm:'||substr(e.event_key,20,36) ELSE 'r:'||e.recipient_id END
+ WHERE ev.id=${eventId} AND ${eventAccess}
+   AND (${recipientHosts} OR EXISTS(SELECT 1 FROM event_response WHERE event_id=ev.id AND user_id=e.recipient_id)))`;
 // New kinds resolve through the source comment, keeping older Workers unaware.
 const sourceComment = `CASE e.kind WHEN 'thread_comment' THEN substr(e.event_key,16)
  WHEN 'comment_like' THEN substr(e.event_key,14,36) END`;
@@ -55,6 +73,7 @@ const visibleSource = `
  AND ${visibleActor('e')}
  AND (e.kind='request'
    OR (e.kind IN ('thread_comment','comment_like') AND ${commentActivity})
+   OR (${likesEvent} AND ${eventLike})
    OR (e.kind='event_response' AND EXISTS(SELECT 1 FROM event ev
      JOIN event_host h ON h.event_id=ev.id AND h.user_id=e.recipient_id
      JOIN event_response r ON r.event_id=ev.id AND r.user_id=e.actor_id
@@ -92,6 +111,7 @@ export type Notification = {
     | 'comment'
     | 'thread_comment'
     | 'comment_like'
+    | 'event_like'
     | 'event_response'
     | 'event_message'
     | 'host_invite'
@@ -133,7 +153,7 @@ export function parsePage(
       !Number.isSafeInteger(p.time) ||
       p.time < 0 ||
       typeof p.key !== 'string' ||
-      p.key.length > 140
+      p.key.length > 200
     )
       throw new Error();
     return { time: p.time, key: p.key };
@@ -143,7 +163,7 @@ export function parsePage(
 }
 // Post alerts never appear in Activity, but seeing the photo acknowledges them.
 export function validNotificationKey(key: string) {
-  return /^(?:(?:request|follower|joined|likes|comment|thread_comment|post):[a-zA-Z0-9-]{1,64}|comment_like:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64}|event_response:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64}|event_message:[a-f0-9-]{36}|host_invite:[a-f0-9-]{36}|host_accepted:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64})$/.test(
+  return /^(?:(?:request|follower|joined|likes|comment|thread_comment|post):[a-zA-Z0-9-]{1,64}|comment_like:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64}|event_response:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64}|event_message:[a-f0-9-]{36}|event_message_like:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64}|event_response_like:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64}\.[a-zA-Z0-9-]{1,64}|host_invite:[a-f0-9-]{36}|host_accepted:[a-f0-9-]{36}\.[a-zA-Z0-9-]{1,64})$/.test(
     key,
   );
 }
@@ -153,12 +173,14 @@ export type ActivityKinds = {
   events: boolean;
   hosting: boolean;
   comments?: boolean;
+  eventLikes?: boolean;
 };
 const allKinds: ActivityKinds = {
   joined: true,
   events: true,
   hosting: true,
   comments: true,
+  eventLikes: true,
 };
 // Post alerts are never listed or counted, whatever the client asks for.
 function kindFilter(kinds: ActivityKinds, posts = false) {
@@ -169,7 +191,7 @@ function kindFilter(kinds: ActivityKinds, posts = false) {
     ...(kinds.events ? [] : ["'event_response'", "'event_message'"]),
     ...(kinds.hosting ? [] : ["'host_invite'", "'host_accepted'"]),
   ];
-  return `e.kind NOT IN (${hidden.join(',')})`;
+  return `e.kind NOT IN (${hidden.join(',')})${kinds.eventLikes ? '' : ` AND NOT ${likesEvent}`}`;
 }
 export async function notificationPage(
   db: D1Database,
@@ -185,15 +207,16 @@ export async function notificationPage(
     WHERE e.recipient_id=? AND ${kindFilter(kinds)} AND ${filter === 'requests' ? "e.kind='request' AND" : ''}
     (e.created_at,e.event_key)<(?,?) AND ${eligible}
     ORDER BY e.created_at DESC,e.event_key DESC LIMIT 21
-  ) SELECT e.event_key AS key,e.kind,${sourcePost} AS postId,${isSong} AS song,${eventId} AS eventId,
+  ) SELECT e.event_key AS key,${shownKind} AS kind,${sourcePost} AS postId,${isSong} AS song,${eventId} AS eventId,
     (SELECT title FROM event WHERE id=${eventId}) AS eventTitle,
     CASE WHEN e.kind='event_response' THEN (SELECT status FROM event_response WHERE event_id=${eventId} AND user_id=e.actor_id) END AS response,
-    CASE WHEN e.kind='event_message' THEN (SELECT kind FROM event_message WHERE id=substr(e.event_key,15)) END AS messageKind,
+    (SELECT kind FROM event_message WHERE id=${sourceMessage}) AS messageKind,
     (e.kind='host_invite' AND EXISTS(SELECT 1 FROM event_host WHERE event_id=${eventId} AND user_id=e.recipient_id)) AS hosting,
     CASE WHEN e.kind!='likes' THEN (SELECT handle FROM profile WHERE user_id=e.actor_id) END AS handle,
     CASE WHEN e.kind!='likes' THEN ${avatarVersionColumn('e.actor_id')} END AS avatar,
-    CASE WHEN e.kind IN ('event_response','event_message','host_invite','host_accepted') THEN (SELECT display_name FROM profile WHERE user_id=e.actor_id) END AS displayName,
-    CASE WHEN e.kind IN ('thread_comment','comment_like') THEN (SELECT body FROM comment WHERE id=${sourceComment})
+    CASE WHEN e.kind IN ('event_response','event_message','host_invite','host_accepted') OR ${likesEvent} THEN (SELECT display_name FROM profile WHERE user_id=e.actor_id) END AS displayName,
+    CASE WHEN ${likesEvent} THEN (SELECT body FROM event_message WHERE id=${sourceMessage})
+      WHEN e.kind IN ('thread_comment','comment_like') THEN (SELECT body FROM comment WHERE id=${sourceComment})
       WHEN e.kind='comment' THEN (SELECT body FROM comment WHERE id=substr(e.event_key,9))
       WHEN e.kind='event_message' THEN (SELECT body FROM event_message WHERE id=substr(e.event_key,15)) END AS body,
     CASE WHEN e.kind='likes' THEN (SELECT COUNT(*) FROM activity_source n WHERE n.recipient_id=e.recipient_id AND n.event_key=e.event_key AND ${visibleActor('n')}) ELSE 1 END AS count,
@@ -382,12 +405,13 @@ export async function describeNotification(
 ): Promise<DescribedNotification | null> {
   const row = await db
     .prepare(
-      `SELECT e.event_key AS key,e.kind,c.id AS category,${sourcePost} AS postId,${isSong} AS song,${eventId} AS eventId,
+      `SELECT e.event_key AS key,${shownKind} AS kind,c.id AS category,${sourcePost} AS postId,${isSong} AS song,${eventId} AS eventId,
     (SELECT title FROM event WHERE id=${eventId}) AS eventTitle,
     CASE WHEN e.kind='event_response' THEN (SELECT status FROM event_response WHERE event_id=${eventId} AND user_id=e.actor_id) END AS response,
     (SELECT handle FROM profile WHERE user_id=e.actor_id) AS handle,
     (SELECT display_name FROM profile WHERE user_id=e.actor_id) AS displayName,
-    CASE WHEN e.kind IN ('thread_comment','comment_like') THEN (SELECT body FROM comment WHERE id=${sourceComment})
+    CASE WHEN ${likesEvent} THEN (SELECT body FROM event_message WHERE id=${sourceMessage})
+      WHEN e.kind IN ('thread_comment','comment_like') THEN (SELECT body FROM comment WHERE id=${sourceComment})
       WHEN e.kind='comment' THEN (SELECT body FROM comment WHERE id=substr(e.event_key,9))
       WHEN e.kind='event_message' THEN (SELECT body FROM event_message WHERE id=substr(e.event_key,15))
       WHEN e.kind='post' THEN (SELECT NULLIF(caption,'') FROM post WHERE id=e.post_id) END AS body,

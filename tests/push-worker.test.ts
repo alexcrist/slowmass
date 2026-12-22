@@ -10,6 +10,8 @@ import { validNotificationKey } from '../src/server/features/notifications';
 const eventKeys = [
   'event_response:00000000-0000-4000-8000-000000000001.bob',
   'event_message:00000000-0000-4000-8000-000000000002',
+  'event_message_like:00000000-0000-4000-8000-000000000002.member',
+  'event_response_like:00000000-0000-4000-8000-000000000002.member.liker',
 ];
 // Execute event handlers in a Node VM with platform-boundary fakes, never a browser.
 let handlers: Map<string, (event: unknown) => void>;

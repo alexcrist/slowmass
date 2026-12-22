@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, jsonRequest } from '../../api';
 import { PHOTO_ACCEPT } from '../../images/decode';
 import {
@@ -23,6 +17,7 @@ import { PersonPhoto } from './EventSummary';
 import { GuestName, guestPhoto } from './EventGuests';
 import { answerEmoji, answers, type Answer } from './types';
 import { useSeenActivity } from '../notifications';
+import { useItemLikes, type Liker } from '../interactions';
 
 type Entry = {
   key: string;
@@ -40,6 +35,8 @@ type Entry = {
   // The answers an update blast went to; null when it reached everyone.
   audience: Answer[] | null;
   photo: { url: string; width: number; height: number } | null;
+  likeCount: number;
+  liked: number;
 };
 
 // A photo chosen for the next message: prepared on the device, uploaded
@@ -96,17 +93,122 @@ function entryText(entry: Entry) {
   return ' ';
 }
 
-// Seeing a message (or a cancellation) reads its notification.
-function EntryText({ entry, children }: { entry: Entry; children: ReactNode }) {
+function EntryRow({
+  id,
+  entry,
+  linkProfiles,
+  busy,
+  onDelete,
+}: {
+  id: string;
+  entry: Entry;
+  linkProfiles: boolean;
+  busy: boolean;
+  onDelete: () => void;
+}) {
+  const likes = useItemLikes({
+    item: entry,
+    path: `/api/events/${id}/activity/${encodeURIComponent(entry.key)}`,
+    noun: entry.kind === 'response' ? 'RSVP' : 'message',
+    disabled: busy,
+    renderPerson: (person) => (
+      <EventLiker person={person} linkProfiles={linkProfiles} />
+    ),
+  });
+  // Seeing an entry reads its notifications: the message (or cancellation)
+  // itself, and likes on it. An answer's key is 'r:<member>'.
   const seen = useSeenActivity<HTMLParagraphElement>(
-    entry.kind !== 'response' && entry.id
-      ? { keys: [`event_message:${entry.id}`] }
-      : null,
+    entry.kind === 'response'
+      ? { prefixes: [`event_response_like:${id}.${entry.key.slice(2)}.`] }
+      : {
+          keys: [`event_message:${entry.id}`],
+          prefixes: [`event_message_like:${entry.id}.`],
+        },
   );
   return (
-    <p className="comment-text" ref={seen}>
-      {children}
-    </p>
+    <li className="comment-row">
+      <PersonPhoto
+        name={entry.displayName}
+        profileHandle={entry.hasAvatar ? entry.handle : undefined}
+        src={guestPhoto(entry)}
+        size={32}
+      />
+      <div>
+        {entry.blast && (
+          <p className="event-blast-label">
+            {entry.audience
+              ? `Update blast · Sent to ${audienceLabel(entry.audience)}`
+              : 'Update blast'}
+          </p>
+        )}
+        <p className="comment-text" ref={seen}>
+          <GuestName guest={entry} linkProfiles={linkProfiles} />
+          {entryText(entry)}
+          {entry.status && (
+            <span aria-hidden="true">{answerEmoji[entry.status]}</span>
+          )}
+          {entry.kind === 'message' && entry.body}
+        </p>
+        {entry.photo && (
+          <MessagePhoto photo={entry.photo} name={entry.displayName} />
+        )}
+        <div className="comment-meta">
+          <RelativeTime timestamp={entry.createdAt} />
+          {likes.count}
+          {entry.canDelete && (
+            <button
+              type="button"
+              className="comment-delete"
+              aria-label="Delete message"
+              title="Delete message"
+              aria-haspopup="dialog"
+              disabled={busy || likes.pending}
+              onClick={onDelete}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+              </svg>
+            </button>
+          )}
+        </div>
+        {likes.error}
+      </div>
+      {likes.heart}
+    </li>
+  );
+}
+
+// Guests go by name, and may have no photo or profile page.
+function EventLiker({
+  person,
+  linkProfiles,
+}: {
+  person: Liker;
+  linkProfiles: boolean;
+}) {
+  const guest = {
+    ...person,
+    displayName: person.displayName ?? person.handle,
+    hasAvatar: Boolean(person.hasAvatar),
+  };
+  return (
+    <span className="event-liker">
+      <PersonPhoto
+        name={guest.displayName}
+        profileHandle={guest.hasAvatar ? guest.handle : undefined}
+        src={guestPhoto(guest)}
+        size={36}
+      />
+      <GuestName guest={guest} linkProfiles={linkProfiles} />
+    </span>
   );
 }
 
@@ -330,60 +432,14 @@ export function EventLog({
       {!loading && items?.length === 0 && <p>No activity yet.</p>}
       <ul className="comment-list event-log">
         {items?.map((entry) => (
-          <li key={entry.key} className="comment-row">
-            <PersonPhoto
-              name={entry.displayName}
-              profileHandle={entry.hasAvatar ? entry.handle : undefined}
-              src={guestPhoto(entry)}
-              size={32}
-            />
-            <div>
-              {entry.blast && (
-                <p className="event-blast-label">
-                  {entry.audience
-                    ? `Update blast · Sent to ${audienceLabel(entry.audience)}`
-                    : 'Update blast'}
-                </p>
-              )}
-              <EntryText entry={entry}>
-                <GuestName guest={entry} linkProfiles={linkProfiles} />
-                {entryText(entry)}
-                {entry.status && (
-                  <span aria-hidden="true">{answerEmoji[entry.status]}</span>
-                )}
-                {entry.kind === 'message' && entry.body}
-              </EntryText>
-              {entry.photo && (
-                <MessagePhoto photo={entry.photo} name={entry.displayName} />
-              )}
-              <div className="comment-meta">
-                <RelativeTime timestamp={entry.createdAt} />
-                {entry.canDelete && (
-                  <button
-                    type="button"
-                    className="comment-delete"
-                    aria-label="Delete message"
-                    title="Delete message"
-                    aria-haspopup="dialog"
-                    disabled={busy}
-                    onClick={() => setDeleting(entry)}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-            </div>
-          </li>
+          <EntryRow
+            key={entry.key}
+            id={id}
+            entry={entry}
+            linkProfiles={linkProfiles}
+            busy={busy}
+            onDelete={() => setDeleting(entry)}
+          />
         ))}
       </ul>
       <ScrollPagesEnd

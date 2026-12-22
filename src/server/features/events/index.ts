@@ -903,6 +903,82 @@ const readableMessage = `m.deleted_at IS NULL AND m.kind!='changed'
    OR EXISTS(SELECT 1 FROM event_response WHERE event_id=m.event_id AND user_id=viewer.id
      AND instr(','||m.audience||',',','||status||',')>0))`;
 
+// People who like an entry, except inactive ones and those the viewer blocks or
+// is blocked by.
+const visibleLiker = `JOIN membership lm ON lm.user_id=l.user_id AND lm.status='active'
+ WHERE l.event_id=entry.event_id AND l.entry_key=entry.key AND NOT ${blocked('viewer.id', 'l.user_id')}`;
+const likeColumns = `(SELECT COUNT(*) FROM event_activity_like l ${visibleLiker}) AS likeCount,
+ EXISTS(SELECT 1 FROM event_activity_like WHERE event_id=entry.event_id AND entry_key=entry.key AND user_id=viewer.id) AS liked`;
+// One log entry, by its key, where the viewer may read it. Binds the viewer,
+// event and key.
+const readableEntry = `WITH viewer AS (SELECT ? AS id), target AS (SELECT ? AS event_id,? AS key), entry AS (
+  SELECT e.id AS event_id,target.key FROM target JOIN event e ON e.id=target.event_id CROSS JOIN viewer
+  WHERE ${participating} AND (
+    (substr(target.key,1,2)='m:' AND EXISTS(SELECT 1 FROM event_message m
+      WHERE m.id=substr(target.key,3) AND m.event_id=e.id AND ${readableMessage}))
+    OR (substr(target.key,1,2)='r:' AND EXISTS(SELECT 1 FROM event_response r ${visibleResponder}
+      WHERE r.event_id=e.id AND r.user_id=substr(target.key,3) AND NOT ${blocked('viewer.id', 'r.user_id')}))))`;
+export function validEntryKey(key: string) {
+  return /^(?:m:[a-f0-9-]{36}|r:[a-zA-Z0-9_-]{1,64})$/.test(key);
+}
+export async function entryLikeCounts(
+  db: D1Database,
+  viewer: string,
+  id: string,
+  key: string,
+) {
+  return db
+    .prepare(`${readableEntry} SELECT ${likeColumns} FROM entry,viewer`)
+    .bind(viewer, id, key)
+    .first<{ likeCount: number; liked: number }>();
+}
+export async function setEntryLike(
+  db: D1Database,
+  viewer: string,
+  id: string,
+  key: string,
+  liked: boolean,
+) {
+  await (
+    liked
+      ? db
+          .prepare(
+            `${readableEntry} INSERT INTO event_activity_like(event_id,entry_key,user_id,created_at)
+            SELECT entry.event_id,entry.key,viewer.id,? FROM entry,viewer WHERE true ON CONFLICT DO NOTHING`,
+          )
+          .bind(viewer, id, key, Date.now())
+      : db
+          .prepare(
+            `${readableEntry} DELETE FROM event_activity_like WHERE user_id=(SELECT id FROM viewer)
+            AND (event_id,entry_key) IN (SELECT event_id,key FROM entry)`,
+          )
+          .bind(viewer, id, key)
+  ).run();
+  return entryLikeCounts(db, viewer, id, key);
+}
+export async function entryLikePage(
+  db: D1Database,
+  viewer: string,
+  id: string,
+  key: string,
+  after: string,
+) {
+  const rows = await db
+    .prepare(
+      `${readableEntry} SELECT ${person('l.user_id')} FROM entry CROSS JOIN viewer
+      CROSS JOIN event_activity_like l JOIN profile rp ON rp.user_id=l.user_id ${visibleLiker} AND rp.handle>?
+      ORDER BY rp.handle LIMIT 21`,
+    )
+    .bind(viewer, id, key, after)
+    .all<Omit<Person, 'hasAvatar'> & { hasAvatar: number }>();
+  return {
+    items: rows.results
+      .slice(0, 20)
+      .map((row) => ({ ...row, hasAvatar: Boolean(row.hasAvatar) })),
+    next: rows.results.length > 20 ? rows.results[19].handle : null,
+  };
+}
+
 // Answers (latest per guest) and messages, newest first. Each side reads at
 // most one page through its own index before the merge.
 export async function eventLog(
@@ -935,8 +1011,11 @@ export async function eventLog(
         JOIN profile rp ON rp.user_id=m.user_id
         WHERE ${readableMessage} AND (m.created_at,'m:'||m.id)<(?,?)
         ORDER BY m.created_at DESC,m.id DESC LIMIT 21
-      ) SELECT * FROM (SELECT * FROM answers UNION ALL SELECT * FROM messages)
-      ORDER BY time DESC,key DESC LIMIT 21`,
+      ), entry AS MATERIALIZED (
+        SELECT allowed.id AS event_id,merged.* FROM allowed
+        CROSS JOIN (SELECT * FROM answers UNION ALL SELECT * FROM messages) merged
+        ORDER BY time DESC,key DESC LIMIT 21
+      ) SELECT entry.*,${likeColumns} FROM entry,viewer ORDER BY time DESC,key DESC`,
     )
     .bind(viewer, id, time, key, time, key)
     .all<
@@ -953,6 +1032,9 @@ export async function eventLog(
         audience: string | null;
         photoWidth: number | null;
         photoHeight: number | null;
+        event_id: string;
+        likeCount: number;
+        liked: number;
       } & Omit<Person, 'hasAvatar'>
     >();
   const items = rows.results.slice(0, 20);
@@ -968,6 +1050,7 @@ export async function eventLog(
         audience,
         photoWidth,
         photoHeight,
+        event_id: eventId,
         ...item
       }) => ({
         ...item,
@@ -980,7 +1063,7 @@ export async function eventLog(
         photo:
           item.id && photoWidth && photoHeight
             ? {
-                url: `/media/events/${id}/messages/${item.id}`,
+                url: `/media/events/${eventId}/messages/${item.id}`,
                 width: photoWidth,
                 height: photoHeight,
               }

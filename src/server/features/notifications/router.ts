@@ -33,6 +33,7 @@ function kinds(c: { req: { query: (name: string) => string | undefined } }) {
     events: c.req.query('includeEvents') === '1',
     hosting: c.req.query('includeHosting') === '1',
     comments: c.req.query('includeComments') === '1',
+    eventLikes: c.req.query('includeEventLikes') === '1',
   };
 }
 notifications.get('/', async (c) => {

@@ -1,6 +1,6 @@
 # Songs
 
-`SongCard` shows an album cover on its own colors. Tapping it turns the card over to TIDAL's embedded player, with Close and Open song on the line below. Both sides have the same height, so the feed never shifts.
+`SongCard` shows an album cover on its own colors. Tapping anywhere on it (cover, title, or background) turns the card over to TIDAL's embedded player, with Close and Open song on the line below; tapping the background turns it back. On phones the background reaches both screen edges without rounded corners. Both sides have the same height, so the feed never shifts.
 
 - **Nothing loads from TIDAL until the card is turned over.** After that, TIDAL's player runs in a sandboxed frame under TIDAL's own policies.
 - **Closing removes the frame**, which stops the sound even when TIDAL's play button is stuck. Tapping the album color around the player also closes it. Opening another card closes the first.

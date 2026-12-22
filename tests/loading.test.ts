@@ -580,7 +580,7 @@ it('loads the feed after one bootstrap request without login, onboarding, or red
   expect(requests.map((request) => request.path)).toEqual([
     '/api/bootstrap',
     '/api/posts?',
-    '/api/notifications/unread-count?includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1&includeUnread=1',
+    '/api/notifications/unread-count?includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1&includeEventLikes=1&includeUnread=1',
   ]);
   await reply(pending('/api/posts?'), { items: [], next: null });
   expect(visibleText()).toContain('No posts yet.');
@@ -2148,7 +2148,7 @@ it('paginates one activity timeline and resolves inline requests without leaving
   await reply(pending('/api/people/bob/accept'), { ok: true });
   expect(location.hash).toBe('#notifications');
   expect(pending('/api/notifications?').path).toBe(
-    '/api/notifications?cursor=&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1',
+    '/api/notifications?cursor=&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1&includeEventLikes=1',
   );
   await reply(pending('/api/notifications?'), { items: [], next: 'older' });
   await click('Show older activity');
@@ -3390,7 +3390,7 @@ it('remembers open comments and their pages, rereads them in one request, and dr
 
 it('rereads the newest Activity page on return and new activity, and links older pages to it', async () => {
   const path =
-    '/api/notifications?cursor=&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1';
+    '/api/notifications?cursor=&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1&includeEventLikes=1';
   const unsettled = () =>
     requests.filter((item) => item.path === path && !item.settled).length;
   await mount(createElement(Notifications, { count: 1 }));

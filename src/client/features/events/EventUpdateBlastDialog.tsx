@@ -3,6 +3,9 @@ import { api, jsonRequest } from '../../api';
 import { Dialog } from '../../ui/Dialog';
 import { answerEmoji, answers, type Answer } from './types';
 
+const people = (count: number) =>
+  `${count} ${count === 1 ? 'person' : 'people'}`;
+
 // Hosts choose which answers an update reaches; the other hosts always get it.
 // The dialog explains only email delivery, the part hosts need to know.
 export function EventUpdateBlastDialog({
@@ -51,6 +54,14 @@ export function EventUpdateBlastDialog({
       setBusy(false);
     }
   }
+  // Everyone is the default, so name the answers only when some are left out.
+  const named = answers
+    .filter((answer) => audience.includes(answer.value))
+    .map((answer) => answer.label);
+  const answered =
+    audience.length === answers.length
+      ? 'who answered'
+      : `who answered ${named.join(' or ')}`;
   return (
     <Dialog title="Send email blast" busy={busy} onClose={onClose}>
       <form onSubmit={(event) => void send(event)}>
@@ -74,11 +85,25 @@ export function EventUpdateBlastDialog({
                     setMessageId(crypto.randomUUID());
                   }}
                 />
-                <span aria-hidden="true">{answerEmoji[answer.value]}</span>
+                <span className="blast-audience-check" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m5 12.5 4.5 4.5L19 7.5" />
+                  </svg>
+                </span>
+                <span className="blast-audience-emoji" aria-hidden="true">
+                  {answerEmoji[answer.value]}
+                </span>
                 {answer.label}
                 {counts && (
                   <span className="blast-audience-count">
-                    {counts[answer.value]}
+                    {people(counts[answer.value])}
                   </span>
                 )}
               </label>
@@ -103,28 +128,30 @@ export function EventUpdateBlastDialog({
             setMessageId(crypto.randomUUID());
           }}
         />
-        <p className="blast-delivery">
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="3" y="5" width="18" height="14" rx="2" />
-            <path d="m3 7 9 6 9-6" />
-          </svg>
-          <span>
-            <strong>
-              {reach === null
-                ? 'Everyone you chose and the other hosts'
-                : `${reach} ${reach === 1 ? 'person' : 'people'} who answered and the other hosts`}
-            </strong>{' '}
-            get this by email, unless they turned off email for update blasts.
-          </span>
-        </p>
+        {audience.length > 0 && (
+          <p className="blast-delivery">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="m3 7 9 6 9-6" />
+            </svg>
+            <span>
+              <strong>
+                {reach === null
+                  ? `Everyone ${answered} and the other hosts`
+                  : `${people(reach)} ${answered} and the other hosts`}
+              </strong>{' '}
+              get this by email, unless they turned off email for update blasts.
+            </span>
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="dialog-actions">
           <button type="button" disabled={busy} onClick={onClose}>

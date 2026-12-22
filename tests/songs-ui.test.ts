@@ -78,21 +78,28 @@ it('loads the player at once but reveals it from halfway through the turn', asyn
   await load();
   expect(player().props['data-ready']).toBe(true);
 });
-it('closes from the background but not from the player or controls', async () => {
+it('turns over from anywhere on the front, and back from around the player', async () => {
   await act(async () => {
     renderer = create(createElement(SongCard, { song, coverUrl: '/cover' }));
   });
-  const card = () => renderer.root.findByProps({ className: 'song-card' });
-  const tap = (inside: boolean) =>
+  const tap = (inside: 'button' | '.song-player' | null) =>
     act(async () =>
-      card().props.onClick({ target: { closest: () => (inside ? {} : null) } }),
+      renderer.root.findByProps({ className: 'song-card' }).props.onClick({
+        target: {
+          closest: (selector: string) =>
+            inside && selector.includes(inside) ? {} : null,
+        },
+      }),
     );
-  await click('Listen to Song by Artist');
-  await tap(true);
-  expect(frames()).toHaveLength(1);
-  await tap(false);
+  // Controls act for themselves; the title and background open the player.
+  await tap('button');
   expect(frames()).toHaveLength(0);
-  await tap(false);
+  await tap(null);
+  expect(frames()).toHaveLength(1);
+  await tap('.song-player');
+  await tap('button');
+  expect(frames()).toHaveLength(1);
+  await tap(null);
   expect(frames()).toHaveLength(0);
 });
 it('plays one song at a time', async () => {

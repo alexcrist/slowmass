@@ -91,11 +91,19 @@ export function notificationText(item: Content): NotificationText {
       summary: `${handle} also commented on a ${post} you commented on.`,
       path: postPath,
     }),
-    comment_like: () => ({
-      title: 'slowmass',
-      summary: `${handle} likes your comment.`,
-      path: postPath,
-    }),
+    // One category for likes on comments and on event activity.
+    comment_like: () =>
+      item.eventId
+        ? {
+            title: event,
+            summary: `${name} likes your ${item.key.startsWith('event_response_like:') ? 'RSVP to' : 'message in'} ${event}.`,
+            path: eventPath,
+          }
+        : {
+            title: 'slowmass',
+            summary: `${handle} likes your comment.`,
+            path: postPath,
+          },
     event_response: () => ({
       title: event,
       summary: `${name} ${answers[item.response ?? 'going']} ${event}.`,

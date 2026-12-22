@@ -51,7 +51,7 @@ it('prefetches exactly the reads each destination makes', () => {
     '/api/posts/p%201',
     '/api/events?when=upcoming',
     '/api/events/e1',
-    '/api/notifications?cursor=&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1',
+    '/api/notifications?cursor=&includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1&includeEventLikes=1',
   ]);
 });
 

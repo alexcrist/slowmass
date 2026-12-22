@@ -50,6 +50,15 @@ type Item = {
       body: string;
     }
   | {
+      kind: 'event_like';
+      eventId: string;
+      eventTitle: string;
+      displayName: string;
+      // Null when an answer, rather than a message, was liked.
+      messageKind: 'message' | 'cancelled' | null;
+      body: string | null;
+    }
+  | {
       kind: 'host_invite';
       eventId: string;
       eventTitle: string;
@@ -78,6 +87,8 @@ function eventText(item: Item) {
     return item.hosting
       ? `You’re co-hosting ${item.eventTitle} with ${item.displayName}.`
       : `${item.displayName} asked you to co-host ${item.eventTitle}.`;
+  if (item.kind === 'event_like')
+    return `${item.displayName} likes your ${item.messageKind ? 'message in' : 'RSVP to'} ${item.eventTitle}.`;
   if (item.kind === 'host_accepted')
     return `${item.displayName} is now co-hosting ${item.eventTitle}.`;
   if (item.kind !== 'event_message') return '';
@@ -283,6 +294,7 @@ export function Notifications({
               </div>
             ) : item.kind === 'event_response' ||
               item.kind === 'event_message' ||
+              item.kind === 'event_like' ||
               item.kind === 'host_accepted' ? (
               <a className="notification-post" href={eventHref(item.eventId)}>
                 <img
@@ -296,7 +308,8 @@ export function Notifications({
                 />
                 <div className="notification-content">
                   <p data-notification-key={item.key}>{eventText(item)}</p>
-                  {item.kind === 'event_message' &&
+                  {(item.kind === 'event_message' ||
+                    item.kind === 'event_like') &&
                     item.messageKind === 'message' && (
                       <p className="bio">{item.body}</p>
                     )}

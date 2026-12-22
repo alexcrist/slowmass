@@ -11,6 +11,10 @@ import {
   deleteEvent,
   saveMessagePhoto,
 } from '../src/server/features/events';
+import {
+  describeNotification,
+  notificationText,
+} from '../src/server/features/notifications';
 import type { Env } from '../src/server/env';
 import { invitationTokenHash } from '../src/server/membership';
 import {
@@ -1645,9 +1649,15 @@ it('notifies hosts of answers and guests of host messages and cancellation, with
   expect(changed).toMatchObject({ response: 'declined', unread: true });
   expect(changed.version).toBeGreaterThan(version);
 
-  // Guest messages reach hosts; host messages reach every guest who answered.
-  await message('bob', id, 'Running late');
+  // Guest messages reach hosts and everyone going or maybe going; host
+  // messages reach every guest who answered.
+  await message('carol', id, 'Bringing cake');
+  expect(await activity('bob')).toEqual([]); // Can't go.
   expect((await activity('carol')).map((item) => item.kind)).toEqual([]);
+  await message('bob', id, 'Running late');
+  expect(await activity('carol')).toMatchObject([
+    { kind: 'event_message', handle: 'bob', body: 'Running late' },
+  ]);
   expect((await activity('alice'))[0]).toMatchObject({
     kind: 'event_message',
     messageKind: 'message',
@@ -1718,6 +1728,184 @@ it('notifies hosts of answers and guests of host messages and cancellation, with
     .prepare("DELETE FROM event_response WHERE user_id='carol'")
     .run();
   expect(await activity('carol')).toEqual([]);
+});
+
+type LogEntry = { key: string; likeCount: number; liked: number };
+async function eventLog(actor: string, id: string) {
+  const response = await runtime.request(actor, `/api/events/${id}/activity`);
+  return ((await response.json()) as { items: LogEntry[] }).items;
+}
+const likeEntry = (actor: string, id: string, key: string, method = 'PUT') =>
+  runtime.request(
+    actor,
+    `/api/events/${id}/activity/${encodeURIComponent(key)}/like`,
+    method,
+  );
+async function likeActivity(actor: string) {
+  const response = await runtime.request(
+    actor,
+    '/api/notifications?includeComments=1&includeEventLikes=1',
+  );
+  return ((await response.json()) as { items: Activity[] }).items.filter(
+    (item) => item.kind === 'event_like',
+  );
+}
+
+it('likes messages and answers once each, listing likers and notifying the author', async () => {
+  const { id, token } = await event();
+  await respond('bob', id, 'going', token);
+  await respond('carol', id, 'maybe', token);
+  const { messageId } = await message('bob', id, 'Bringing chips');
+  const key = `m:${messageId}`;
+  // Retries and simultaneous taps count once; liking your own is silent.
+  await Promise.all([likeEntry('alice', id, key), likeEntry('alice', id, key)]);
+  await likeEntry('carol', id, key);
+  const own = await likeEntry('bob', id, key);
+  expect(await own.json()).toEqual({ likeCount: 3, liked: 1 });
+  expect((await likeEntry('alice', id, 'r:bob')).status).toBe(200);
+  expect(
+    (await eventLog('carol', id)).map((item) => [
+      item.key,
+      item.likeCount,
+      item.liked,
+    ]),
+  ).toEqual([
+    [key, 3, 1],
+    ['r:carol', 0, 0],
+    ['r:bob', 1, 0],
+  ]);
+  const likers = async (after = '') =>
+    (await (
+      await runtime.request(
+        'carol',
+        `/api/events/${id}/activity/${key}/likes?after=${after}`,
+      )
+    ).json()) as { items: { handle: string; displayName: string }[] };
+  expect((await likers()).items.map((person) => person.handle)).toEqual([
+    'alice',
+    'bob',
+    'carol',
+  ]);
+  expect((await likers('bob')).items).toHaveLength(1);
+
+  const items = await likeActivity('bob');
+  expect(items).toHaveLength(3);
+  expect(items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        key: `event_message_like:${messageId}.alice`,
+        eventId: id,
+        eventTitle: 'Dinner',
+        displayName: 'Alice',
+        messageKind: 'message',
+        body: 'Bringing chips',
+        unread: true,
+      }),
+      expect.objectContaining({
+        key: `event_message_like:${messageId}.carol`,
+      }),
+      expect.objectContaining({
+        key: `event_response_like:${id}.bob.alice`,
+        eventId: id,
+        messageKind: null,
+        body: null,
+      }),
+    ]),
+  );
+  // Clients that cannot render them never receive them.
+  const older = (await (
+    await runtime.request('bob', '/api/notifications?includeComments=1')
+  ).json()) as { items: unknown[] };
+  expect(older.items).toEqual([]);
+  const described = await Promise.all(
+    items.map((item) =>
+      describeNotification(
+        runtime.db as unknown as D1Database,
+        'bob',
+        item.key,
+        item.version,
+      ),
+    ),
+  );
+  expect(described.map((item) => item?.category)).toEqual([
+    'comment_like',
+    'comment_like',
+    'comment_like',
+  ]);
+  expect(
+    described.map((item) => notificationText(item!).summary).sort(),
+  ).toEqual([
+    'Alice likes your RSVP to Dinner.',
+    'Alice likes your message in Dinner.',
+    'Carol likes your message in Dinner.',
+  ]);
+  expect(notificationText(described[0]!).path).toBe(`#event/${id}`);
+  // Reading one acknowledges it.
+  await runtime.request('bob', '/api/notifications/read', 'POST', { items });
+  expect((await likeActivity('bob')).some((item) => item.unread)).toBe(false);
+
+  // Unliking, changing the answer and deleting the message each remove likes.
+  expect(await (await likeEntry('carol', id, key, 'DELETE')).json()).toEqual({
+    likeCount: 2,
+    liked: 0,
+  });
+  expect(await likeActivity('bob')).toHaveLength(2);
+  await respond('bob', id, 'maybe');
+  expect((await likeActivity('bob')).map((item) => item.key)).toEqual([
+    `event_message_like:${messageId}.alice`,
+  ]);
+  await runtime.request(
+    'bob',
+    `/api/events/${id}/messages/${messageId}`,
+    'DELETE',
+  );
+  expect(await likeActivity('bob')).toEqual([]);
+  expect((await likeEntry('alice', id, key)).status).toBe(404);
+  expect(
+    await runtime.db
+      .prepare('SELECT COUNT(*) AS n FROM event_activity_like')
+      .first('n'),
+  ).toBe(0);
+});
+
+it('lets only people who can read an entry like it, and hides likes across blocks', async () => {
+  const { id, token } = await event();
+  await respond('bob', id, 'going', token);
+  await respond('carol', id, 'maybe', token);
+  const { messageId } = await message('bob', id, 'Bringing chips');
+  const key = `m:${messageId}`;
+  const list = (actor: string | null, target = key) =>
+    runtime.request(actor, `/api/events/${id}/activity/${target}/likes`);
+  // A stranger, someone who only opened the link, and a signed-out visitor.
+  expect((await likeEntry('david', id, key)).status).toBe(404);
+  await open('david', token);
+  expect((await likeEntry('david', id, key)).status).toBe(404);
+  expect((await list('david')).status).toBe(404);
+  expect((await list(null)).status).toBe(401);
+  // Keys must name an entry of this event.
+  const other = await event();
+  expect((await likeEntry('alice', other.id, key)).status).toBe(404);
+  for (const invalid of ['r:david', 'm:nope', 'x:bob'])
+    expect((await likeEntry('alice', id, invalid)).status).toBe(404);
+  // A blast for other answers can't be liked, or found, by its message ID.
+  const blast = crypto.randomUUID();
+  await runtime.request('alice', `/api/events/${id}/update-blasts`, 'POST', {
+    id: blast,
+    body: 'Door code',
+    audience: ['going'],
+  });
+  expect((await likeEntry('carol', id, `m:${blast}`)).status).toBe(404);
+  expect((await likeEntry('bob', id, `m:${blast}`)).status).toBe(200);
+
+  await likeEntry('carol', id, key);
+  expect(await likeActivity('bob')).toHaveLength(1);
+  await runtime.db.prepare("INSERT INTO block VALUES('bob','carol',1)").run();
+  expect(await likeActivity('bob')).toEqual([]);
+  expect(
+    (await eventLog('bob', id)).find((item) => item.key === key),
+  ).toMatchObject({ likeCount: 0 });
+  expect((await likeEntry('carol', id, key)).status).toBe(404);
+  expect((await list('carol')).status).toBe(404);
 });
 
 it('hides historical detail changes from the log, Activity, badge and read receipts', async () => {
@@ -2786,6 +2974,8 @@ it('removes events, answers and messages with account deletion', async () => {
   const { id, token } = await event();
   await respond('bob', id, 'going', token);
   await message('bob', id, 'Hello');
+  const { messageId } = await message('alice', id, 'Welcome');
+  await likeEntry('bob', id, `m:${messageId}`);
   expect(await activity('alice')).toHaveLength(2);
   const remove = (actor: string) =>
     runtime.request(actor, '/api/me', 'DELETE', { confirmation: 'DELETE' });
@@ -2796,10 +2986,10 @@ it('removes events, answers and messages with account deletion', async () => {
   expect(
     await runtime.db
       .prepare(
-        "SELECT (SELECT COUNT(*) FROM event_response WHERE user_id='bob') AS answers,(SELECT COUNT(*) FROM event_access WHERE user_id='bob') AS opened,(SELECT COUNT(*) FROM event_message WHERE user_id='bob' AND deleted_at IS NULL) AS messages",
+        "SELECT (SELECT COUNT(*) FROM event_response WHERE user_id='bob') AS answers,(SELECT COUNT(*) FROM event_access WHERE user_id='bob') AS opened,(SELECT COUNT(*) FROM event_message WHERE user_id='bob' AND deleted_at IS NULL) AS messages,(SELECT COUNT(*) FROM event_activity_like) AS likes",
       )
       .first(),
-  ).toEqual({ answers: 0, opened: 0, messages: 0 });
+  ).toEqual({ answers: 0, opened: 0, messages: 0, likes: 0 });
   await respond('carol', id, 'going', token);
   expect((await remove('alice')).status).toBe(200);
   expect((await runtime.request('carol', `/api/events/${id}`)).status).toBe(

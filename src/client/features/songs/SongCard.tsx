@@ -91,14 +91,12 @@ export function SongCard({
         } as CSSProperties
       }
       onClick={(event) => {
-        // Anywhere on the album color also turns the card back.
-        if (
-          turned &&
-          !(event.target as Element).closest(
-            'button, a, .song-player, .song-placeholder',
-          )
-        )
-          close();
+        // Anywhere on the card turns it over, and anywhere around the player
+        // turns it back. The cover and controls handle their own clicks.
+        const target = event.target as Element;
+        if (target.closest('button, a')) return;
+        if (!turned) open();
+        else if (!target.closest('.song-player, .song-placeholder')) close();
       }}
     >
       <div className="song-flipper">

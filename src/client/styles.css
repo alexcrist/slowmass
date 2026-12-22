@@ -885,6 +885,16 @@ a.notification-person:hover {
   color: var(--song-ink);
   overflow: hidden;
 }
+.song-card:not(.song-card-empty) {
+  cursor: pointer;
+}
+/* On phones the album color reaches both screen edges, like a photo. */
+@media (max-width: 899px) {
+  .song-card {
+    margin-inline: 0;
+    border-radius: 0;
+  }
+}
 .song-card :focus-visible {
   outline-color: var(--song-ink);
 }
@@ -954,6 +964,7 @@ a.notification-person:hover {
    exactly over it. */
 .song-placeholder {
   border-radius: 12px;
+  cursor: default;
   background: var(--song-ink);
 }
 @keyframes song-loading {
@@ -2924,7 +2935,9 @@ img.composer-avatar {
   gap: 3px;
   width: 100%;
   min-height: 56px;
-  padding: 4px;
+  /* The label's line box has more space below its letters than the icon has
+     above its strokes; lower the pair 2px so it looks centered. */
+  padding: 6px 4px 2px;
   border: 0;
   border-radius: 14px;
   background: transparent;
@@ -3230,6 +3243,15 @@ button.event-guest-more:hover {
 .event-guest-list a {
   text-decoration: none;
 }
+.event-liker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.event-liker a {
+  text-decoration: none;
+}
 .event-activity > .composer {
   margin-block: 24px;
 }
@@ -3371,20 +3393,24 @@ button.event-guest-more:hover {
   border: 0;
 }
 .blast-audience-options {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+/* Chosen answers are filled and ticked; the rest are outlined with an empty
+   circle, so neither state depends on color alone. */
 .blast-audience-option {
-  display: inline-flex;
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 14px;
+  padding: 12px 4px 10px;
   border: 1px solid var(--control-line);
-  border-radius: 999px;
+  border-radius: 16px;
   cursor: pointer;
+  font-size: 15px;
   font-weight: 600;
+  line-height: 20px;
 }
 .blast-audience-option:has(:checked) {
   border-color: var(--ink);
@@ -3394,6 +3420,38 @@ button.event-guest-more:hover {
 .blast-audience-option:has(:focus-visible) {
   outline: 2px solid var(--brand);
   outline-offset: 3px;
+}
+.blast-audience-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--control-line);
+  border-radius: 50%;
+}
+.blast-audience-check svg {
+  display: none;
+  width: 12px;
+  height: 12px;
+}
+.blast-audience-option:has(:checked) .blast-audience-check {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+}
+.blast-audience-option:has(:checked) .blast-audience-check svg {
+  display: block;
+}
+.blast-audience-emoji {
+  margin-bottom: 4px;
+  font-size: 24px;
+  line-height: 30px;
+}
+.blast-audience > .field-help {
+  margin: 8px 0 0;
 }
 .blast-audience-option input {
   position: absolute;
@@ -3419,8 +3477,10 @@ button.event-guest-more:hover {
   color: var(--detail);
 }
 .blast-audience-count {
+  font-size: 13px;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
+  opacity: 0.8;
 }
 .event-link-description {
   /* The 44px close target extends 5.5px below the title's 33px line box.

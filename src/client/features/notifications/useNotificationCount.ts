@@ -22,7 +22,7 @@ export function useNotificationCount(enabled: boolean) {
     const timeout = setTimeout(() => controller.abort(), 15_000);
     const requestedAt = Date.now();
     api<Unread>(
-      '/api/notifications/unread-count?includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1&includeUnread=1',
+      '/api/notifications/unread-count?includeJoined=1&includeEvents=1&includeHosting=1&includeComments=1&includeEventLikes=1&includeUnread=1',
       {
         signal: controller.signal,
       },

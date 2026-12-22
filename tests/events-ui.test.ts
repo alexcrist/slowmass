@@ -1108,9 +1108,22 @@ it('describes event activity and links to the event', async () => {
         unread: false,
         createdAt: 2,
       },
+      {
+        key: `event_response_like:${id}.alice.carol`,
+        kind: 'event_like',
+        eventId: id,
+        eventTitle: 'Dinner',
+        displayName: 'Carol',
+        messageKind: null,
+        body: null,
+        version: 3,
+        unread: true,
+        createdAt: 3,
+      },
     ],
     next: null,
   });
+  expect(visibleText()).toContain('Carol likes your RSVP to Dinner.');
   // Guests never choose usernames, so event activity shows names.
   expect(visibleText()).toContain('Bob B might go to Dinner.');
   expect(visibleText()).not.toContain('bob_q1');
@@ -1120,7 +1133,7 @@ it('describes event activity and links to the event', async () => {
     renderer.root
       .findAllByProps({ className: 'notification-post' })
       .map((link) => link.props.href),
-  ).toEqual([`#event/${id}`, `#event/${id}`]);
+  ).toEqual([`#event/${id}`, `#event/${id}`, `#event/${id}`]);
 });
 
 it('edits details silently in the event time zone', async () => {
@@ -1320,8 +1333,13 @@ it.each([true, false])(
       act(async () => boxes()[index].props.onChange({ target: { checked } }));
     for (const index of [0, 1, 2]) await toggle(index, false);
     expect(visibleText()).toContain('Choose at least one answer.');
+    // With nobody chosen, nothing claims who gets it.
+    expect(visibleText()).not.toContain('get this by email');
     await toggle(1, true);
     await toggle(0, true);
+    expect(visibleText()).toContain(
+      'who answered Going or Maybe and the other hosts',
+    );
     expect(boxes().map((box) => box.props.checked)).toEqual([
       true,
       true,
@@ -1768,8 +1786,8 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   const bar = renderer.root.findByProps({ 'aria-label': 'Host controls' });
   expect(
     bar.findAllByType('button').map((item) => item.props['aria-label']),
-  ).toEqual(['Edit event', 'Invite people', undefined, 'More event options']);
-  expect(labelText(bar.findAllByType('button')[2])).toBe('Send email blast');
+  ).toEqual([undefined, 'Invite people', 'Edit event', 'More event options']);
+  expect(labelText(bar.findAllByType('button')[0])).toBe('Send email blast');
   const rsvp = renderer.root.findByProps({
     className: 'event-section event-rsvp',
   });
@@ -1880,6 +1898,51 @@ it('shows older event activity through the fallback button and rereads it after 
     (node) => node.type === 'li' && node.props.className === 'comment-row',
   );
   expect(rows).toHaveLength(3);
+});
+
+it('likes event activity from its row and lists likers by name', async () => {
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  await reply(pending(`/api/events/${id}`), {
+    event: view({ viewer: { ...host, response: 'going' } }),
+  });
+  await reply(pending(`/api/events/${id}/activity`), {
+    items: [
+      {
+        key: 'r:bob',
+        kind: 'response',
+        id: null,
+        status: 'going',
+        body: '',
+        createdAt: startsAt,
+        handle: 'bob_q1',
+        displayName: 'Bob B',
+        hasAvatar: false,
+        canDelete: false,
+        blast: false,
+        audience: null,
+        photo: null,
+        likeCount: 0,
+        liked: 0,
+      },
+    ],
+    next: null,
+  });
+  await click('Like RSVP');
+  const path = `/api/events/${id}/activity/r%3Abob/like`;
+  const like = pending(path, 'PUT');
+  expect(button('Like RSVP').props.disabled).toBe(true);
+  await reply(like, { error: 'Try again.' }, 503);
+  expect(visibleText()).toContain('Try again.');
+  await click('Like RSVP');
+  await reply(pending(path, 'PUT'), { likeCount: 1, liked: 1 });
+  expect(button('Unlike RSVP').props['aria-pressed']).toBe(true);
+  await click('See 1 RSVP likes');
+  await reply(pending(`${path}s`), {
+    items: [{ handle: 'dana_x2', displayName: 'Dana', hasAvatar: false }],
+    next: null,
+  });
+  expect(visibleText()).toContain('Dana');
+  expect(visibleText()).not.toContain('dana_x2');
 });
 
 it('labels update blasts and their audience, and posts a photo with an optional caption', async () => {

@@ -155,6 +155,11 @@ export async function cleanupAccounts(db: D1Database) {
         .bind(id),
       db
         .prepare(
+          'DELETE FROM event_activity_like WHERE rowid IN(SELECT rowid FROM event_activity_like WHERE user_id=? LIMIT 100)',
+        )
+        .bind(id),
+      db
+        .prepare(
           'DELETE FROM follow WHERE rowid IN(SELECT rowid FROM follow WHERE follower_id=? OR target_id=? LIMIT 100)',
         )
         .bind(id, id),
@@ -232,6 +237,7 @@ export async function cleanupAccounts(db: D1Database) {
   AND NOT EXISTS(SELECT 1 FROM event WHERE creator_id=account_deletion.user_id AND state!='deleted')
   AND NOT EXISTS(SELECT 1 FROM event_host WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM event_response WHERE user_id=account_deletion.user_id)
+  AND NOT EXISTS(SELECT 1 FROM event_activity_like WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM event_access WHERE user_id=account_deletion.user_id)
   AND NOT EXISTS(SELECT 1 FROM event_message WHERE user_id=account_deletion.user_id AND deleted_at IS NULL)
   AND NOT EXISTS(SELECT 1 FROM bug_report WHERE user_id=account_deletion.user_id)

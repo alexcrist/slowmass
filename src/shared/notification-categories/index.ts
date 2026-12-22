@@ -12,7 +12,12 @@ export const notificationCategories = [
     group: 'Posts',
     label: 'Comments on posts you commented on',
   },
-  { id: 'comment_like', group: 'Posts', label: 'Likes on your comments' },
+  // Also covers likes on a member's messages and answers in events.
+  {
+    id: 'comment_like',
+    group: 'Posts',
+    label: 'Likes on your comments and event activity',
+  },
   { id: 'post', group: 'Posts', label: 'New posts from people you follow' },
   { id: 'event_response', group: 'Events', label: 'RSVPs to events you host' },
   { id: 'event_message', group: 'Events', label: 'Event messages' },

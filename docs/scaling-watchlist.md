@@ -69,6 +69,18 @@ Recorded November 3, 2026, when the feed and profile grids moved to loading as y
 
 **Fix.** Cap the reread depth, for example by rereading only the last few pages from the remembered cursor before them instead of the whole chain, accepting that earlier rows come from the older snapshot.
 
+## Event message alerts
+
+Recorded December 22, 2026, when guests' messages began reaching everyone going or maybe going (migration 0046).
+
+**Cause.** Each message writes one Activity source, one receipt, and one queued push per device for every host and everyone going or maybe going, up to 500 people. Before, a guest's message reached only hosts. Push leaves ten at a time, after each event mutation and every minute.
+
+**Cost.** Rows written grow with messages times guests. A 50-person event with 100 messages writes about 5,000 sources, plus indexes, receipts and pushes, against the free 100,000 rows a day. One message to 50 devices can take about five minutes to reach the last one.
+
+**Signal.** D1 rows written approaching half the daily allowance, or members reporting late message alerts.
+
+**Fix.** Send more pushes per pass first. Then group an event's messages into one notification per person.
+
 ## Event message photos
 
 Recorded November 29, 2026, when photos in event messages shipped (migration 0043).

@@ -369,13 +369,12 @@ export function EventPage({
           {managing && (
             <button
               type="button"
-              aria-label="Edit event"
-              onClick={() => {
-                location.hash = eventHref(id, 'edit');
-              }}
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => setDialog('update-blast')}
             >
-              <EditIcon />
-              <span aria-hidden="true">Edit</span>
+              <BlastIcon />
+              Send email blast
             </button>
           )}
           {sharing && (
@@ -393,12 +392,13 @@ export function EventPage({
           {managing && (
             <button
               type="button"
-              aria-haspopup="dialog"
-              disabled={busy}
-              onClick={() => setDialog('update-blast')}
+              aria-label="Edit event"
+              onClick={() => {
+                location.hash = eventHref(id, 'edit');
+              }}
             >
-              <BlastIcon />
-              Send email blast
+              <EditIcon />
+              <span aria-hidden="true">Edit</span>
             </button>
           )}
           <OverflowMenu

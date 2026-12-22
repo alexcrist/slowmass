@@ -15,6 +15,10 @@ import {
   createEvent,
   declineHosting,
   deleteMessage,
+  entryLikeCounts,
+  entryLikePage,
+  setEntryLike,
+  validEntryKey,
   deleteEvent,
   eventLog,
   eventCalendar,
@@ -387,6 +391,35 @@ events.delete('/:id/messages/:message', async (c) =>
     ? c.json({ ok: true })
     : c.json({ error: 'Message not found.' }, 404),
 );
+// Likes on the event's activity, addressed by an entry's key.
+events.on(['PUT', 'DELETE'], '/:id/activity/:key/like', async (c) => {
+  const { id, key } = c.req.param();
+  const counts = validEntryKey(key)
+    ? await setEntryLike(
+        c.env.DB,
+        c.get('userId'),
+        id,
+        key,
+        c.req.method === 'PUT',
+      )
+    : null;
+  if (!counts) return c.json({ error: 'Activity not found.' }, 404);
+  return c.json(counts);
+});
+events.get('/:id/activity/:key/likes', async (c) => {
+  const { id, key } = c.req.param();
+  const after = c.req.query('after') ?? '';
+  if (after && !/^[a-z0-9_]{3,30}$/.test(after))
+    return c.json({ error: 'Invalid page.' }, 400);
+  if (!validEntryKey(key)) return c.json({ error: 'Activity not found.' }, 404);
+  const actor = c.get('userId');
+  const [counts, page] = await Promise.all([
+    entryLikeCounts(c.env.DB, actor, id, key),
+    entryLikePage(c.env.DB, actor, id, key, after),
+  ]);
+  if (!counts) return c.json({ error: 'Activity not found.' }, 404);
+  return c.json(page);
+});
 events.post('/:id/update-blasts', jsonLimit, async (c) => {
   const body = (await json(c)) as Record<string, unknown> | null;
   const message = parseMessage(body && { id: body.id, body: body.body });
