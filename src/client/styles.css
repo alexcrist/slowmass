@@ -1003,7 +1003,6 @@ a.notification-person:hover {
 .song-controls > :is(button, a) {
   display: flex;
   align-items: center;
-  gap: 3px;
   flex: none;
   height: 44px;
   margin: 0 -12px;
@@ -1022,7 +1021,6 @@ a.notification-person:hover {
 }
 .song-controls > a {
   color: var(--song-ink);
-  font-weight: 600;
 }
 .song-controls > :is(button, a):focus-visible {
   outline-offset: -4px;
