@@ -164,6 +164,30 @@ export async function findSong(
   return track && songFrom(track, resources(body?.included));
 }
 
+// The address of a 30-second preview's playlist, in the smallest format (about
+// 360 KB). Null when the song has no unprotected preview.
+export async function findPreview(
+  env: Credentials,
+  trackId: string,
+): Promise<string | null> {
+  const parameters = new URLSearchParams({
+    manifestType: 'HLS',
+    formats: 'HEAACV1',
+    uriScheme: 'HTTPS',
+    usage: 'PLAYBACK',
+    adaptive: 'false',
+  });
+  const body = await catalog(
+    env,
+    `/trackManifests/${encodeURIComponent(trackId)}?${parameters}`,
+  );
+  const { uri, trackPresentation, drmData } =
+    resource(body?.data)?.attributes ?? {};
+  return typeof uri === 'string' && trackPresentation === 'PREVIEW' && !drmData
+    ? uri
+    : null;
+}
+
 const RESULTS = 10;
 export async function searchSongs(
   env: Credentials,

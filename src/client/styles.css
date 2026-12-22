@@ -874,19 +874,17 @@ a.notification-person:hover {
   background: transparent;
   cursor: zoom-in;
 }
-/* A song post: the album cover on its own colors. Both sides are the same
-   square with one line of text below, so turning never changes the height. */
+/* A song post: the album cover on its own color, softened over the page. */
 .song-card {
   --song-size: min(300px, 100cqw - 72px);
   margin-inline: 16px;
   padding: 28px 0 10px;
   border-radius: 6px;
-  background: var(--song-background);
+  background: color-mix(in srgb, var(--song-background) 75%, transparent);
   color: var(--song-ink);
+  position: relative;
+  isolation: isolate;
   overflow: hidden;
-}
-.song-card:not(.song-card-empty) {
-  cursor: pointer;
 }
 /* On phones the album color reaches both screen edges, like a photo. */
 @media (max-width: 899px) {
@@ -898,49 +896,11 @@ a.notification-person:hover {
 .song-card :focus-visible {
   outline-color: var(--song-ink);
 }
-.song-flipper {
-  position: relative;
+.song-body {
   width: var(--song-size);
-  height: calc(var(--song-size) + 50px);
   margin: 0 auto;
-  perspective: 1200px;
 }
-/* The card and the player are separate layers making the same uninterrupted
-   turn, so loading the player cannot disturb the card. SongCard starts to
-   reveal the player halfway, once the back faces forward. */
-.song-turn,
-.song-player {
-  position: absolute;
-  transition: transform 480ms cubic-bezier(0.45, 0.05, 0.25, 1);
-}
-.song-turn {
-  inset: 0;
-  transform-style: preserve-3d;
-}
-.song-card[data-turned] .song-turn {
-  transform: rotateY(180deg);
-}
-/* Ends without a transform, so the player is then an ordinary frame. */
-.song-card:not([data-turned]) .song-player {
-  transform: rotateY(-180deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .song-turn,
-  .song-player {
-    transition: none;
-  }
-}
-.song-side {
-  position: absolute;
-  inset: 0;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-.song-back {
-  transform: rotateY(180deg);
-}
-.song-cover,
-.song-placeholder {
+.song-cover {
   display: block;
   position: relative;
   width: var(--song-size);
@@ -960,77 +920,56 @@ a.notification-person:hover {
   border-radius: 6px;
   object-fit: contain;
 }
-/* The back's card, in the cover's dark color. TIDAL's own 12px card fades in
-   exactly over it. */
-.song-placeholder {
-  border-radius: 12px;
-  cursor: default;
-  background: var(--song-ink);
+/* The album color deepens from left to right as the song plays. */
+.song-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: color-mix(in srgb, var(--song-background) 88%, var(--song-ink));
+  content: '';
+  transform: scaleX(var(--song-progress, 0));
+  transform-origin: left;
 }
-@keyframes song-loading {
-  from {
-    opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  /* Joins the browser's few progress updates a second into steady movement. */
+  .song-card::before {
+    transition: transform 250ms linear;
+  }
+  .song-play[data-loading] {
+    animation: song-loading 700ms 300ms ease-in-out infinite alternate;
   }
 }
-.song-player {
-  top: 0;
-  left: 0;
-  width: var(--song-size);
-  height: var(--song-size);
-  border-radius: 12px;
-  overflow: hidden;
-  pointer-events: none;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-.song-player[data-ready] {
-  pointer-events: auto;
-}
-.song-player p {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  color: var(--song-background);
-  font-size: 14px;
-  /* A quick load never shows the words. */
-  animation: song-loading 200ms 900ms both;
-}
-/* TIDAL draws a hairline around its card, so the frame is 2px larger on each
-   side and that edge is trimmed. color-scheme keeps the frame transparent on
-   devices in dark mode. */
-.song-player iframe {
-  position: absolute;
-  inset: -2px;
-  width: calc(100% + 4px);
-  height: calc(100% + 4px);
-  border: 0;
-  color-scheme: light dark;
-  opacity: 0;
-}
-.song-player[data-ready] iframe {
-  opacity: 1;
-  transition: opacity 240ms;
+@keyframes song-loading {
+  to {
+    opacity: 0.3;
+  }
 }
 .song-line {
   display: flex;
   align-items: center;
-  height: 44px;
+  gap: 10px;
+  height: 52px;
   margin: 6px 0 0;
   padding: 0 2px;
   color: var(--song-muted);
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 .song-line > span {
+  flex: 1;
   min-width: 0;
+}
+/* The song above its artist, each cut short on its own line. */
+.song-line > span,
+.song-line > span > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.song-line > span > * {
+  display: block;
+}
 .song-line strong {
-  margin-right: 4px;
   color: var(--song-ink);
   font-weight: 600;
 }
@@ -1050,6 +989,13 @@ a.notification-person:hover {
   color: var(--song-muted);
   text-decoration: none;
 }
+.song-controls > .song-toggle {
+  justify-content: center;
+  width: 44px;
+  margin: 0 -6px 0 -10px;
+  padding: 0;
+  color: var(--song-ink);
+}
 .song-controls > a {
   color: var(--song-ink);
   font-weight: 600;
@@ -1063,6 +1009,7 @@ a.notification-person:hover {
 }
 /* The empty card in New post, with the photo area's dashed placeholder. */
 .song-card-empty {
+  background: var(--hover);
   --song-background: var(--hover);
   --song-ink: var(--ink);
   --song-muted: #666;
@@ -1091,7 +1038,7 @@ a.notification-person:hover {
   color: var(--ink);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .post-compose .song-front {
+  .post-compose .song-card:not(.song-card-empty) .song-body {
     animation: song-arrive 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
@@ -1579,6 +1526,7 @@ summary.settings-row::after {
 }
 /* The feed's song card in miniature, so songs stand apart from photos. */
 .grid-song {
+  background: color-mix(in srgb, var(--song-background) 75%, transparent);
   display: grid;
   place-items: center;
 }

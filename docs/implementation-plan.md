@@ -104,6 +104,7 @@ Implemented behavior, permissions, and failure handling live in the [client even
 ## 8. Song posts
 
 - [x] Add song posts: TIDAL search and links, colors from the cover, the turning card with TIDAL's preview player, Photo/Song tabs, a separate daily limit, and song wording in Activity, push, and email (migration 0045). Verified with unit, component, and Workers/D1 tests against a simulated TIDAL, plus one live catalog lookup from development.
+- [x] Replace TIDAL's embedded player with previews played from our own server and cached for up to a week. Verified with component and Workers/D1 tests against a simulated TIDAL, plus live previews from development; not yet verified on an iPhone or on hosted Cloudflare.
 - [x] Install the production TIDAL credentials.
 - [ ] Rotate the TIDAL client secret, then confirm a real song post on the owner's phone and computer.
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { PersonLink } from '../../navigation/PersonLink';
 import { postHref, profileHref } from '../../navigation';
 import { usePageHistory } from '../../navigation/PageHistory';
@@ -70,7 +70,9 @@ export function PostList({
               className={post.song ? 'grid-photo grid-song' : 'grid-photo'}
               style={
                 post.song
-                  ? { backgroundColor: post.song.colors.background }
+                  ? ({
+                      '--song-background': post.song.colors.background,
+                    } as CSSProperties)
                   : undefined
               }
               href={postHref(post.id)}
@@ -179,6 +181,7 @@ function PostCard({
         <SongCard
           song={post.song}
           coverUrl={post.mediaUrl}
+          previewUrl={`/media/posts/${post.id}/preview`}
           coverRef={seen}
           priority={priority}
         />

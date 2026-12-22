@@ -6,9 +6,9 @@ Known costs that are negligible at current usage but grow with it. Each entry sa
 
 Recorded December 21, 2026, when song posts were built.
 
-**Cause.** Each search pause, song publication, and weekly refresh makes one TIDAL request, all under one app credential. TIDAL returned 429 for two of eight simultaneous requests. The refresh covers four songs per 15 minutes, about 2,700 a week.
+**Cause.** Each search pause, song publication, and weekly refresh makes one TIDAL request, all under one app credential. TIDAL returned 429 for two of eight simultaneous requests. The refresh covers four songs per 15 minutes, about 2,700 a week. Posting a song, and its first play each week in each other Cloudflare location, adds one catalog request and about a dozen file requests.
 
-**Signal.** Members report busy searches, `songs.catalog_failed` or `songs.cover_failed` appears in logs, or `SELECT COUNT(*) FROM post_song WHERE track_id!=''` passes 2,000.
+**Signal.** Members report busy searches, `songs.catalog_failed`, `songs.preview_failed`, or `songs.cover_failed` appears in logs, or `SELECT COUNT(*) FROM post_song WHERE track_id!=''` passes 2,000.
 
 **Fix.** Cache search results briefly in the Workers cache, then raise the refresh batch or spread it.
 

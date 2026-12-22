@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -14,165 +13,173 @@ export type SongDetails = {
   artist: string;
   colors: SongColors;
 };
+type Playback = 'stopped' | 'loading' | 'playing' | 'failed';
 
-// One song plays at a time: opening a card closes the one before it.
-let closeOpenCard: (() => void) | null = null;
+// Until the browser knows the real length; previews are all about this long.
+const PREVIEW_SECONDS = 30;
 
-// Half of the turn in styles.css, when the back starts to show.
-const HALF_TURN_MS = 240;
+// One song plays at a time: starting one pauses the one before it.
+let playing: HTMLAudioElement | null = null;
 
-// The cover, which turns over to the service's own player. Nothing loads from
-// the service until then, and turning back removes its frame, which stops the
-// sound even when its controls are stuck.
+// The cover plays and pauses a preview that comes through our own server, so
+// the music service never sees the listener. Nothing loads until the first tap.
 export function SongCard({
   song,
   coverUrl,
+  previewUrl,
   coverRef,
   priority = false,
   onChange,
 }: {
   song: SongDetails;
   coverUrl: string;
+  previewUrl: string;
   coverRef?: Ref<HTMLImageElement>;
   priority?: boolean;
-  // Offered while composing, in the style of the card's own controls.
+  // Offered while composing, in place of the link to the song.
   onChange?: () => void;
 }) {
-  const [turned, setTurned] = useState(false);
-  // The player starts loading on the tap, in its own layer that turns in step
-  // with the card, and fades in as soon as it has loaded and the back faces
-  // forward. Both turns are CSS transitions, so nothing here interrupts them.
-  const [loaded, setLoaded] = useState(false);
-  const [facing, setFacing] = useState(false);
-  const cover = useRef<HTMLButtonElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const moveFocus = useRef(false);
-  const closeSelf = useRef<() => void>(() => {});
+  const [playback, setPlayback] = useState<Playback>('stopped');
+  const [progress, setProgress] = useState(0);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const active = playback === 'playing' || playback === 'loading';
 
-  useLayoutEffect(() => {
-    if (moveFocus.current)
-      (turned ? closeButton : cover).current?.focus({ preventScroll: true });
-    moveFocus.current = false;
-    if (!turned) return;
-    const timer = setTimeout(() => setFacing(true), HALF_TURN_MS);
-    return () => clearTimeout(timer);
-  }, [turned]);
-  function open() {
-    closeOpenCard?.();
-    closeSelf.current = () => close(false);
-    closeOpenCard = closeSelf.current;
-    moveFocus.current = true;
-    setTurned(true);
+  function discard() {
+    const current = audio.current;
+    audio.current = null;
+    if (!current) return;
+    if (playing === current) playing = null;
+    current.pause();
+    // Also ends a download that is still running.
+    current.removeAttribute('src');
+    current.load();
   }
-  function close(focus = true) {
-    if (closeOpenCard === closeSelf.current) closeOpenCard = null;
-    moveFocus.current = focus;
-    setTurned(false);
-    setLoaded(false);
-    setFacing(false);
+  useEffect(() => discard, []);
+
+  function createAudio() {
+    const created = new Audio(previewUrl);
+    // Events from a discarded player arrive late and must not count.
+    const on = (name: string, handle: () => void) =>
+      created.addEventListener(name, () => {
+        if (audio.current === created) handle();
+      });
+    on('playing', () => setPlayback('playing'));
+    on('waiting', () => setPlayback('loading'));
+    on('pause', () => setPlayback('stopped'));
+    on('timeupdate', () => {
+      const length = Number.isFinite(created.duration)
+        ? created.duration
+        : PREVIEW_SECONDS;
+      setProgress(Math.min(1, created.currentTime / (length || 1)));
+    });
+    on('ended', () => {
+      created.currentTime = 0;
+      setPlayback('stopped');
+      setProgress(0);
+    });
+    on('error', fail);
+    return created;
   }
-  useEffect(
-    () => () => {
-      if (closeOpenCard === closeSelf.current) closeOpenCard = null;
-    },
-    [],
-  );
-  const ready = loaded && facing;
+  // The next tap starts over with a new request.
+  function fail() {
+    discard();
+    setPlayback('failed');
+    setProgress(0);
+  }
+  function toggle() {
+    if (active) {
+      audio.current?.pause();
+      setPlayback('stopped');
+      return;
+    }
+    const current = (audio.current ??= createAudio());
+    if (playing !== current) playing?.pause();
+    playing = current;
+    setPlayback('loading');
+    current.play().catch((error: unknown) => {
+      // Pausing before the sound starts also rejects, which is not a failure.
+      if (error instanceof Error && error.name === 'AbortError') return;
+      if (audio.current === current) fail();
+    });
+  }
 
   return (
     <div
       className="song-card"
-      data-turned={turned || undefined}
       style={
         {
           '--song-background': song.colors.background,
           '--song-ink': song.colors.ink,
           '--song-muted': song.colors.muted,
+          '--song-progress': progress,
         } as CSSProperties
       }
-      onClick={(event) => {
-        // Anywhere on the card turns it over, and anywhere around the player
-        // turns it back. The cover and controls handle their own clicks.
-        const target = event.target as Element;
-        if (target.closest('button, a')) return;
-        if (!turned) open();
-        else if (!target.closest('.song-player, .song-placeholder')) close();
-      }}
     >
-      <div className="song-flipper">
-        <div className="song-turn">
-          <div className="song-side song-front" inert={turned}>
-            <button
-              ref={cover}
-              type="button"
-              className="song-cover"
-              aria-label={`Listen to ${song.title} by ${song.artist}`}
-              onClick={open}
-            >
-              <img
-                ref={coverRef}
-                src={coverUrl}
-                alt=""
-                width={1080}
-                height={1080}
-                loading={priority ? 'eager' : 'lazy'}
-                fetchPriority={priority ? 'high' : 'auto'}
-                decoding="async"
-              />
+      <div className="song-body">
+        <button
+          type="button"
+          className="song-cover"
+          onClick={toggle}
+          // The button on the line below is the named control; the cover is a
+          // larger target for the same thing.
+          aria-hidden
+          tabIndex={-1}
+        >
+          <img
+            ref={coverRef}
+            src={coverUrl}
+            alt=""
+            width={1080}
+            height={1080}
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
+            decoding="async"
+          />
+        </button>
+        <div className="song-line song-controls">
+          <button
+            type="button"
+            className="song-toggle"
+            aria-label={`${active ? 'Pause' : 'Play'} ${song.title} by ${song.artist}`}
+            onClick={toggle}
+          >
+            <PlayIcon active={active} loading={playback === 'loading'} />
+          </button>
+          <span role="status">
+            {playback === 'failed' ? (
+              'Can’t play right now. Try again.'
+            ) : (
+              <>
+                <strong>{song.title}</strong> <span>{song.artist}</span>
+              </>
+            )}
+          </span>
+          {onChange ? (
+            <button type="button" onClick={onChange}>
+              Change<span className="visually-hidden"> song</span>
             </button>
-            <p className="song-line song-controls">
-              <span>
-                <strong>{song.title}</strong> {song.artist}
-              </span>
-              {onChange && (
-                <button type="button" onClick={onChange}>
-                  Change<span className="visually-hidden"> song</span>
-                </button>
-              )}
-            </p>
-          </div>
-          <div className="song-side song-back" inert={!turned}>
-            <div className="song-placeholder" />
-            <div className="song-line song-controls">
-              <button ref={closeButton} type="button" onClick={() => close()}>
-                Close
-              </button>
-              {/* Offers the listener's own music service. */}
-              <a
-                href={`https://tidal.com/track/${encodeURIComponent(song.trackId)}/u`}
-                target="_blank"
-                rel="noopener noreferrer"
+          ) : (
+            // Offers the listener's own music service.
+            <a
+              href={`https://tidal.com/track/${encodeURIComponent(song.trackId)}/u`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open<span className="visually-hidden"> song</span>
+              <svg
+                viewBox="0 0 24 24"
+                width={16}
+                height={16}
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                Open song
-                <svg
-                  viewBox="0 0 24 24"
-                  width={16}
-                  height={16}
-                  aria-hidden="true"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M8 16 17 7M9 7h8v8" />
-                </svg>
-              </a>
-            </div>
-          </div>
-        </div>
-        <div className="song-player" data-ready={ready || undefined}>
-          {turned && (
-            <>
-              {!ready && <p role="status">Loading…</p>}
-              <iframe
-                title={`Player for ${song.title} by ${song.artist}`}
-                src={`https://embed.tidal.com/tracks/${encodeURIComponent(song.trackId)}?layout=gridify`}
-                allow="autoplay; encrypted-media; fullscreen; clipboard-write https://embed.tidal.com; web-share"
-                sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
-                onLoad={() => setLoaded(true)}
-              />
-            </>
+                <path d="M8 16 17 7M9 7h8v8" />
+              </svg>
+            </a>
           )}
         </div>
       </div>
@@ -180,11 +187,41 @@ export function SongCard({
   );
 }
 
+// The play shape is Lucide's (ISC license), filled so its outline rounds the
+// corners. The pause bars are drawn to match.
+function PlayIcon({ active, loading }: { active: boolean; loading: boolean }) {
+  return (
+    <svg
+      className="song-play"
+      data-loading={loading || undefined}
+      viewBox="0 0 24 24"
+      width={24}
+      height={24}
+      aria-hidden="true"
+      fill="currentColor"
+    >
+      {active ? (
+        <>
+          <rect x="4.5" y="3.5" width="5.5" height="17" rx="2.2" />
+          <rect x="14" y="3.5" width="5.5" height="17" rx="2.2" />
+        </>
+      ) : (
+        <path
+          d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
 // The same card before a song is chosen, so choosing one fills it in place.
 export function EmptySongCard({ onChoose }: { onChoose: () => void }) {
   return (
     <div className="song-card song-card-empty">
-      <div className="song-flipper">
+      <div className="song-body">
         <button type="button" className="song-cover" onClick={onChoose}>
           <svg
             viewBox="0 0 24 24"

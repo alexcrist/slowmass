@@ -1,7 +1,13 @@
 import { Hono } from 'hono';
 import type { Env } from '../../env';
 import { memberGate } from '../../auth';
-import { isArtworkSize, searchSongs, songArtwork, SongError } from './index';
+import {
+  isArtworkSize,
+  searchSongs,
+  songArtwork,
+  SongError,
+  songPreview,
+} from './index';
 
 type MemberEnv = { Bindings: Env; Variables: { userId: string } };
 export const songs = new Hono<MemberEnv>();
@@ -19,9 +25,25 @@ songs.get('/', async (c) => {
   }
 });
 
-// Covers in search results and the composer, before a post exists.
+// Covers and previews in search and the composer, before a post exists.
 export const songMedia = new Hono<MemberEnv>();
 songMedia.use('*', memberGate(true));
+songMedia.get('/previews/:trackId', async (c) => {
+  try {
+    return (
+      (await songPreview(
+        c.env,
+        c.req.param('trackId'),
+        c.req.header('Range'),
+        c.executionCtx,
+      )) ?? c.notFound()
+    );
+  } catch (error) {
+    if (error instanceof SongError)
+      return c.json({ error: error.message }, error.status);
+    throw error;
+  }
+});
 songMedia.get('/:artworkId', async (c) => {
   const size = c.req.query('size') ?? 'full';
   return (

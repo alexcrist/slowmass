@@ -8,16 +8,67 @@ import { Compose } from '../src/client/features/posts/Compose';
 const colors = { background: '#eeeeee', ink: '#111111', muted: '#555555' };
 const song = { trackId: '7', title: 'Song', artist: 'Artist', colors };
 let renderer: ReactTestRenderer;
+// A stand-in for the browser's audio player.
+class FakeAudio {
+  paused = true;
+  currentTime = 0;
+  duration = NaN;
+  listeners = new Map<string, () => void>();
+  constructor(public src: string | null) {
+    players.push(this);
+  }
+  addEventListener(name: string, listener: () => void) {
+    this.listeners.set(name, listener);
+  }
+  async play() {
+    this.paused = false;
+    if (playError) throw playError;
+  }
+  pause() {
+    this.paused = true;
+    this.listeners.get('pause')?.();
+  }
+  removeAttribute() {
+    this.src = null;
+  }
+  load() {}
+}
+let players: FakeAudio[] = [];
+let playError: Error | null = null;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('Audio', FakeAudio);
+  players = [];
+  playError = null;
 });
 afterEach(async () => {
   await act(async () => renderer?.unmount());
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-const frames = () => renderer.root.findAllByType('iframe');
+const mount = () =>
+  act(async () => {
+    renderer = create(
+      createElement(SongCard, {
+        song,
+        coverUrl: '/cover',
+        previewUrl: '/preview',
+      }),
+    );
+  });
+const emit = (name: string, changes: Partial<FakeAudio> = {}, index = -1) =>
+  act(async () => {
+    const player = players.at(index)!;
+    Object.assign(player, changes);
+    player.listeners.get(name)!();
+  });
+const loading = () =>
+  renderer.root.findByProps({ className: 'song-play' }).props['data-loading'];
+const progress = () =>
+  renderer.root.findByProps({ className: 'song-card' }).props.style[
+    '--song-progress'
+  ];
 const button = (label: string) =>
   renderer.root.find(
     (node) =>
@@ -28,79 +79,66 @@ const click = (label: string) =>
   act(async () => button(label).props.onClick({ target: {} }));
 const text = () => JSON.stringify(renderer.toJSON());
 
-it('contacts TIDAL only after a tap and removes the player on close', async () => {
-  await act(async () => {
-    renderer = create(createElement(SongCard, { song, coverUrl: '/cover' }));
-  });
-  expect(text()).not.toContain('embed.tidal.com');
-  await click('Listen to Song by Artist');
-  expect(frames()).toHaveLength(1);
-  expect(frames()[0].props.src).toBe(
-    'https://embed.tidal.com/tracks/7?layout=gridify',
-  );
-  expect(frames()[0].props.sandbox).not.toContain('allow-top-navigation');
+it('loads the preview on the first tap, from our own server, and pauses', async () => {
+  await mount();
+  expect(players).toHaveLength(0);
+  expect(text()).not.toContain('Pause');
+  await click('Play Song by Artist');
+  expect(players.map((player) => player.src)).toEqual(['/preview']);
+  expect(loading()).toBe(true);
+  await emit('playing');
+  expect(loading()).toBeUndefined();
+  await emit('timeupdate', { currentTime: 15, duration: Infinity });
+  expect(progress()).toBe(0.5);
+  await click('Pause Song by Artist');
+  expect(players[0].paused).toBe(true);
+  // Resumes the same player from the same place.
+  expect(progress()).toBe(0.5);
+  await click('Play Song by Artist');
+  expect(players).toHaveLength(1);
+  expect(players[0].paused).toBe(false);
+  await emit('ended');
+  expect(players[0].currentTime).toBe(0);
+  expect(progress()).toBe(0);
+  button('Play Song by Artist');
   expect(renderer.root.findByType('a').props.href).toBe(
     'https://tidal.com/track/7/u',
   );
-  await click('Close');
-  expect(frames()).toHaveLength(0);
+  await act(async () => renderer.unmount());
+  expect(players[0]).toMatchObject({ paused: true, src: null });
 });
-it('loads the player at once but reveals it from halfway through the turn', async () => {
-  const player = () => renderer.root.findByProps({ className: 'song-player' });
-  const load = () => act(async () => frames()[0].props.onLoad());
-  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
-  await act(async () => {
-    renderer = create(createElement(SongCard, { song, coverUrl: '/cover' }));
-  });
-  await click('Listen to Song by Artist');
-  // Outside the turning card, so loading cannot disturb it.
-  expect(
-    renderer.root
-      .findByProps({ className: 'song-turn' })
-      .findAllByType('iframe'),
-  ).toHaveLength(0);
-  expect(frames()).toHaveLength(1);
-  await load();
-  expect(player().props['data-ready']).toBeUndefined();
-  await wait(239);
-  expect(player().props['data-ready']).toBeUndefined();
-  await wait(1);
-  expect(player().props['data-ready']).toBe(true);
-  expect(text()).not.toContain('Loading…');
-
-  // A slow player waits for its load instead, starting over each time.
-  await click('Close');
-  expect(frames()).toHaveLength(0);
-  await click('Listen to Song by Artist');
-  await wait(2000);
-  expect(player().props['data-ready']).toBeUndefined();
-  expect(text()).toContain('Loading…');
-  await load();
-  expect(player().props['data-ready']).toBe(true);
+it('plays from the cover too, announcing only one control', async () => {
+  await mount();
+  const cover = () => renderer.root.findByProps({ className: 'song-cover' });
+  expect(cover().props).toMatchObject({ 'aria-hidden': true, tabIndex: -1 });
+  await act(async () => cover().props.onClick());
+  expect(players[0].paused).toBe(false);
+  await act(async () => cover().props.onClick());
+  expect(players[0].paused).toBe(true);
 });
-it('turns over from anywhere on the front, and back from around the player', async () => {
-  await act(async () => {
-    renderer = create(createElement(SongCard, { song, coverUrl: '/cover' }));
-  });
-  const tap = (inside: 'button' | '.song-player' | null) =>
-    act(async () =>
-      renderer.root.findByProps({ className: 'song-card' }).props.onClick({
-        target: {
-          closest: (selector: string) =>
-            inside && selector.includes(inside) ? {} : null,
-        },
-      }),
-    );
-  // Controls act for themselves; the title and background open the player.
-  await tap('button');
-  expect(frames()).toHaveLength(0);
-  await tap(null);
-  expect(frames()).toHaveLength(1);
-  await tap('.song-player');
-  await tap('button');
-  expect(frames()).toHaveLength(1);
-  await tap(null);
-  expect(frames()).toHaveLength(0);
+it('explains a failure and starts over on the next tap', async () => {
+  await mount();
+  await click('Play Song by Artist');
+  await emit('error');
+  expect(text()).toContain('Can’t play right now. Try again.');
+  await click('Play Song by Artist');
+  expect(players).toHaveLength(2);
+  expect(text()).not.toContain('Can’t play');
+  // A late event from the discarded player changes nothing.
+  await emit('error', {}, 0);
+  expect(text()).not.toContain('Can’t play');
+  playError = Object.assign(new Error(), { name: 'NotSupportedError' });
+  await click('Pause Song by Artist');
+  await click('Play Song by Artist');
+  expect(text()).toContain('Can’t play');
+});
+it('does not call pausing before the sound starts a failure', async () => {
+  await mount();
+  playError = Object.assign(new Error(), { name: 'AbortError' });
+  await click('Play Song by Artist');
+  await click('Pause Song by Artist');
+  expect(text()).not.toContain('Can’t play');
+  button('Play Song by Artist');
 });
 it('plays one song at a time', async () => {
   await act(async () => {
@@ -108,19 +146,20 @@ it('plays one song at a time', async () => {
       createElement(
         'div',
         null,
-        createElement(SongCard, { song, coverUrl: '/a' }),
+        createElement(SongCard, { song, coverUrl: '/a', previewUrl: '/1' }),
         createElement(SongCard, {
           song: { ...song, trackId: '8', title: 'Other' },
           coverUrl: '/b',
+          previewUrl: '/2',
         }),
       ),
     );
   });
-  await click('Listen to Song by Artist');
-  await click('Listen to Other by Artist');
-  expect(frames().map((frame) => frame.props.src)).toEqual([
-    'https://embed.tidal.com/tracks/8?layout=gridify',
-  ]);
+  await click('Play Song by Artist');
+  await click('Play Other by Artist');
+  expect(players.map((player) => player.paused)).toEqual([true, false]);
+  button('Play Song by Artist');
+  button('Pause Other by Artist');
 });
 
 const result = {
@@ -229,12 +268,12 @@ it('retries the same details with the same ID and changed ones with a new ID', a
 });
 it('stops a preview when the other tab is chosen', async () => {
   await composeSong(() => Response.json({ state: 'published' }));
-  await click('Listen to Song by Artist');
-  expect(frames()).toHaveLength(1);
+  await click('Play Song by Artist');
+  expect(players[0].src).toBe('/media/songs/previews/7');
   await click('Photo');
-  expect(frames()).toHaveLength(0);
+  expect(players[0].paused).toBe(true);
   await click('Song');
-  expect(text()).toContain('Listen to Song by Artist');
+  button('Play Song by Artist');
 });
 it('fills the empty card in place and offers Change only while composing', async () => {
   const { sent } = await composeSong(() =>
@@ -244,9 +283,9 @@ it('fills the empty card in place and offers Change only while composing', async
   expect(renderer.root.findAllByProps({ id: 'song-search' })).toHaveLength(0);
   const change = () =>
     renderer.root
-      .findByProps({ className: 'song-side song-front' })
       .findByProps({ className: 'song-line song-controls' })
-      .findByType('button');
+      .findAllByType('button')
+      .at(-1)!;
   await act(async () => change().props.onClick());
   expect(renderer.root.findAllByProps({ id: 'song-search' })).toHaveLength(1);
   // Closing the search keeps the current song.
@@ -254,18 +293,16 @@ it('fills the empty card in place and offers Change only while composing', async
   expect(renderer.root.findAllByType(SongCard)).toHaveLength(1);
   expect(sent).toHaveLength(0);
   await act(async () => renderer.unmount());
-  await act(async () => {
-    renderer = create(createElement(SongCard, { song, coverUrl: '/cover' }));
-  });
+  await mount();
   expect(text()).not.toContain('Change');
 });
 it('never names the catalog service while choosing a song', async () => {
   await composeSong(() => Response.json({ state: 'published' }));
   await act(async () =>
     renderer.root
-      .findByProps({ className: 'song-side song-front' })
       .findByProps({ className: 'song-line song-controls' })
-      .findByType('button')
+      .findAllByType('button')
+      .at(-1)!
       .props.onClick(),
   );
   expect(text()).toContain('Song or artist');
@@ -310,6 +347,6 @@ it('sets songs apart from photos in a profile grid', async () => {
   expect(photo.props.className).toBe('grid-photo');
   expect(photo.props.style).toBeUndefined();
   expect(card.props.className).toBe('grid-photo grid-song');
-  expect(card.props.style).toEqual({ backgroundColor: '#eeeeee' });
+  expect(card.props.style).toEqual({ '--song-background': '#eeeeee' });
   expect(card.props['aria-label']).toBe('Open song: Song by Artist');
 });

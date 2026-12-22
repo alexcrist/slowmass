@@ -103,6 +103,7 @@ export function SongCompose({
               key={song.trackId}
               song={song}
               coverUrl={coverUrl(song.artworkId, 'full')}
+              previewUrl={`/media/songs/previews/${song.trackId}`}
               priority
               onChange={busy ? undefined : () => setPicking(true)}
             />

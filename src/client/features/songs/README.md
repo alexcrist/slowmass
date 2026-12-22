@@ -1,17 +1,15 @@
 # Songs
 
-`SongCard` shows an album cover on its own colors. Tapping anywhere on it (cover, title, or background) turns the card over to TIDAL's embedded player, with Close and Open song on the line below; tapping the background turns it back. On phones the background reaches both screen edges without rounded corners. Both sides have the same height, so the feed never shifts.
+`SongCard` shows an album cover on its own color at 75% opacity. Tapping the cover, or the play button on the line below, plays or pauses a 30-second preview, and the background deepens from left to right as it plays. Nothing covers the artwork. The line also has the song above its artist, each cut short with an ellipsis when long, and Open. On phones the background reaches both screen edges without rounded corners.
 
-- **Nothing loads from TIDAL until the card is turned over.** After that, TIDAL's player runs in a sandboxed frame under TIDAL's own policies.
-- **Closing removes the frame**, which stops the sound even when TIDAL's play button is stuck. Tapping the album color around the player also closes it. Opening another card closes the first.
-- **The card and the player are separate layers making the same turn**, each one CSS transition. The player starts loading on the tap and fades in as soon as it has loaded and the card is halfway round; until then the back is a card in the cover's dark color. Keep the player out of the turning card, and keep scripts out of the turn: an earlier version swapped sides in script halfway and stuttered whenever loading delayed it.
-- **Two taps to play.** The first turns the card over; the second is TIDAL's own button, inside a frame we cannot control. Playback is a 30-second preview.
-- **Open song** links to TIDAL's page for the track, which also offers other services such as Spotify; devices with the TIDAL app may open it directly.
+- **Listening is private.** Audio comes through [our own server](../../../server/features/songs/README.md), so the music service never sees the listener, and the content policy allows no outside content. Only Open leaves the app.
+- **Nothing loads until the first tap.** Pausing keeps the place; finishing returns to the start. Leaving the card stops the sound and any download.
+- **One song plays at a time.** Starting one pauses the one before it.
+- **A failure replaces the song's name with a short message.** The next tap starts over with a new request. Events from a discarded player are ignored.
+- **Play starts inside the tap**, without waiting for a request first, because iPhones block sound that starts later.
 
-The player uses TIDAL's square `layout=gridify` option, found in its embed code rather than its documentation, so it could change without notice. TIDAL draws a hairline around its card; the frame is 2px oversized and trimmed to hide it.
+**Open** links to TIDAL's page for the track, which also offers other services such as Spotify; devices with the TIDAL app may open it directly.
 
-TIDAL's design guidelines ask for its logo beside song details and artwork, and for artwork not to be animated. The owner chose the turning card and leaves the logo to the player side; if TIDAL objects, add attribution to `song-line` and skip the animation in `SongCard`.
-
-The app's own screens never name TIDAL, so members who use Spotify or another service don't take song posts as TIDAL-only; the privacy page does name it. TIDAL's player still carries its own logo. Pasted TIDAL song links work in search without being advertised.
+The app's own screens never name TIDAL, so members who use Spotify or another service don't take song posts as TIDAL-only; the privacy page does name it. Pasted TIDAL song links work in search without being advertised.
 
 `EmptySongCard` is the same card before a song is chosen; New post fills it in place. `SongPicker` is its search dialog: it searches after a 400 ms pause and derives the [colors](../../../shared/song-colors/README.md) from a small cover when a song is chosen.

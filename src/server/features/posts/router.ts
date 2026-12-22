@@ -6,7 +6,7 @@ import { memberGate, readAsMember } from '../../auth';
 import { authConfigured } from '../../auth/options';
 import { ownProfile, findProfile } from '../people';
 import { PhotoError, privatePhoto } from '../../photos';
-import { songArtwork, SongError } from '../songs';
+import { primePreview, songArtwork, SongError, songPreview } from '../songs';
 import {
   createDraft,
   deletePost,
@@ -104,6 +104,7 @@ posts.post('/song', bodyLimit({ maxSize: 12000 }), async (c) => {
         },
         409,
       );
+    primePreview(c.env, draft.trackId, c.executionCtx);
     return c.json({ id: draft.id, state });
   } catch (error) {
     if (error instanceof SongError)
@@ -159,6 +160,28 @@ posts.delete('/:id', async (c) =>
     ? c.json({ ok: true })
     : c.json({ error: 'Post not found.' }, 404),
 );
+postMedia.get('/:id/preview', async (c) => {
+  if (!authConfigured(c.env)) return c.notFound();
+  const read = await readAsMember(c.env, c.req.raw.headers, (viewer) =>
+    findPost(c.env.DB, viewer, c.req.param('id'), false),
+  );
+  const post = read?.value;
+  if (post?.state !== 'published' || !post.songTrackId) return c.notFound();
+  try {
+    return (
+      (await songPreview(
+        c.env,
+        post.songTrackId,
+        c.req.header('Range'),
+        c.executionCtx,
+      )) ?? c.notFound()
+    );
+  } catch (error) {
+    if (error instanceof SongError)
+      return c.json({ error: error.message }, error.status);
+    throw error;
+  }
+});
 postMedia.get('/:id', async (c) => {
   const size = c.req.query('size');
   if (size !== undefined && size !== 'grid') return c.notFound();

@@ -52,7 +52,7 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store');
   c.header(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-src https://embed.tidal.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   );
   if (
     c.env.MAINTENANCE_MODE === 'true' &&

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { testRuntime, seedProfilePhotos } from './support/runtime';
 import { cleanupAccounts } from '../src/server/features/account';
@@ -13,6 +13,8 @@ let runtime: Awaited<ReturnType<typeof testRuntime>>;
 let calls: string[];
 let status: number;
 let title: string;
+let manifest: Record<string, unknown>;
+let playlist: string;
 
 // Simulated TIDAL boundary with synthetic catalog entries.
 function track(trackId: string) {
@@ -57,6 +59,18 @@ async function tidal(request: Request) {
   if (status !== 200) return { status, body: '{}' };
   if (url.hostname === 'resources.tidal.com')
     return { status: 200, body: `cover ${url.pathname}`, type: 'image/jpeg' };
+  if (url.pathname.startsWith('/v2/trackManifests/'))
+    return {
+      status: 200,
+      body: JSON.stringify({
+        data: { id: '1', type: 'trackManifests', attributes: manifest },
+      }),
+    };
+  if (url.pathname === '/main.m3u8')
+    return { status: 200, body: '#EXTM3U\n#EXT-X-STREAM-INF:X\nmedia.m3u8\n' };
+  if (url.pathname === '/media.m3u8') return { status: 200, body: playlist };
+  if (url.hostname === 'cdn.audio.tidal.com')
+    return { status: 200, body: `${url.pathname.slice(1)};` };
   if (url.pathname === '/v2/searchResults')
     return {
       status: 200,
@@ -101,6 +115,18 @@ beforeEach(async () => {
   calls = [];
   status = 200;
   title = 'Synthetic Song';
+  manifest = {
+    uri: 'https://list.manifest.tidal.com/main.m3u8',
+    trackPresentation: 'PREVIEW',
+  };
+  playlist = [
+    '#EXTM3U',
+    '#EXT-X-MAP:URI="https://cdn.audio.tidal.com/head"',
+    '#EXTINF:4,',
+    'https://cdn.audio.tidal.com/one',
+    '#EXTINF:4,',
+    'https://cdn.audio.tidal.com/two',
+  ].join('\n');
   await runtime.reset();
   for (const member of ['alice', 'bob', 'carol'])
     await runtime.request(member, '/api/people/self', 'PUT', {
@@ -298,11 +324,135 @@ it('serves covers only to viewers of the post, from our own origin', async () =>
   await runtime.request('bob', path.replace('/media', '/api'), 'DELETE');
   expect(await read('bob')).toBe(404);
 });
-it('allows only TIDAL’s player as a frame', async () => {
+it('plays previews from our own origin, only to viewers of the post', async () => {
+  await publish('bob', 1, { trackId: '101' });
+  const path = `/media/posts/${id(1)}/preview`;
+  const response = await runtime.request('alice', path);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toBe('audio/mp4');
+  expect(response.headers.get('Accept-Ranges')).toBe('bytes');
+  expect(response.headers.get('Cache-Control')).toBe('private, max-age=86400');
+  expect(await response.text()).toBe('head;one;two;');
+  const read = async (member: string | null) =>
+    (await runtime.request(member, path)).status;
+  // The preview is cached by now; access is still checked every time.
+  expect(await read('carol')).toBe(404);
+  expect(await read(null)).toBe(404);
+  await runtime.db
+    .prepare("DELETE FROM follow WHERE follower_id='alice'")
+    .run();
+  expect(await read('alice')).toBe(404);
+  expect(await read('bob')).toBe(200);
+  await runtime.request('bob', `/api/posts/${id(1)}`, 'DELETE');
+  expect(await read('bob')).toBe(404);
+});
+it('asks TIDAL once for a song played repeatedly, in posts and the composer', async () => {
+  // Posting alone fetches the audio, before anyone plays it.
+  await publish('bob', 1, { trackId: '102' });
+  await vi.waitFor(() => expect(calls).toContain('cdn.audio.tidal.com/two'));
+  const play = (path: string) => runtime.request('alice', path);
+  await (await play(`/media/posts/${id(1)}/preview`)).text();
+  await publish('alice', 2, { trackId: '102' });
+  calls = [];
+  for (const path of [
+    `/media/posts/${id(1)}/preview`,
+    `/media/posts/${id(2)}/preview`,
+    '/media/songs/previews/102',
+  ])
+    expect(await (await play(path)).text()).toBe('head;one;two;');
+  expect(calls).toEqual([]);
+});
+it('answers the byte ranges iPhones need', async () => {
+  const range = async (Range: string) => {
+    const response = await runtime.request(
+      'alice',
+      '/media/songs/previews/103',
+      'GET',
+      undefined,
+      { Range },
+    );
+    return [
+      response.status,
+      response.headers.get('Content-Range'),
+      await response.text(),
+    ];
+  };
+  // First uncached, then cached.
+  expect(await range('bytes=0-1')).toEqual([206, 'bytes 0-1/13', 'he']);
+  expect(await range('bytes=5-')).toEqual([206, 'bytes 5-12/13', 'one;two;']);
+  expect(await range('bytes=-4')).toEqual([206, 'bytes 9-12/13', 'two;']);
+  expect(await range('bytes=9-99')).toEqual([206, 'bytes 9-12/13', 'two;']);
+  expect(await range('bytes=13-')).toEqual([416, 'bytes */13', '']);
+  expect(await range('bytes=0-1,3-4')).toEqual([200, null, 'head;one;two;']);
+});
+it('fails previews safely and recovers, never reading other hosts', async () => {
+  const play = async () =>
+    (await runtime.request('alice', '/media/songs/previews/104')).status;
+  await runtime.db.prepare("DELETE FROM avatar WHERE user_id='carol'").run();
+  // A separate song: the gate runs reads alongside its check, so a refused
+  // request may still fill the cache, though its response is discarded.
+  for (const [member, expected] of [
+    [null, 401],
+    ['carol', 409],
+  ] as const)
+    expect(
+      (await runtime.request(member, '/media/songs/previews/105')).status,
+    ).toBe(expected);
+  expect(
+    (await runtime.request('alice', '/media/songs/previews/abc')).status,
+  ).toBe(404);
+  const good = { manifest, playlist };
+  for (const change of [
+    { ...manifest, trackPresentation: 'FULL' },
+    { ...manifest, drmData: { drmSystem: 'X' } },
+  ]) {
+    manifest = change;
+    expect(await play()).toBe(404);
+  }
+  for (const uri of [
+    'https://example.com/main.m3u8',
+    'https://nottidal.com/main.m3u8',
+    'http://list.manifest.tidal.com/main.m3u8',
+  ]) {
+    manifest = { ...good.manifest, uri };
+    expect(await play()).toBe(502);
+  }
+  manifest = good.manifest;
+  for (const broken of [
+    '#EXTM3U',
+    good.playlist.replace('https://cdn.audio.tidal.com/two', 'https://x.test/'),
+    `${good.playlist}\n#EXT-X-KEY:METHOD=AES-128`,
+    `${good.playlist}${'\nhttps://cdn.audio.tidal.com/more'.repeat(30)}`,
+  ]) {
+    playlist = broken;
+    expect(await play()).toBe(502);
+  }
+  playlist = good.playlist;
+  status = 429;
+  expect(await play()).toBe(429);
+  status = 404;
+  expect(await play()).toBe(404);
+  status = 200;
+  expect(await play()).toBe(200);
+});
+it('offers no preview for a photo', async () => {
+  await runtime.db
+    .prepare(
+      "INSERT INTO post(id,user_id,caption,alt_text,created_at,state,object_key,width,height,published_at) VALUES(?,'bob','','',1,'published','photo',1,1,1)",
+    )
+    .bind(id(1))
+    .run();
+  expect(
+    (await runtime.request('bob', `/media/posts/${id(1)}/preview`)).status,
+  ).toBe(404);
+  expect(calls).toEqual([]);
+});
+it('allows no outside content', async () => {
   const policy = (await runtime.request('alice', '/api/posts')).headers.get(
     'Content-Security-Policy',
   )!;
-  expect(policy).toContain('frame-src https://embed.tidal.com;');
+  expect(policy).toContain("default-src 'self';");
+  expect(policy).not.toContain('https:');
   expect(readFileSync('public/_headers', 'utf8')).toContain(policy);
 });
 it('erases the song when its post or account is deleted, without photo cleanup', async () => {

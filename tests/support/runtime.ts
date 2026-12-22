@@ -293,12 +293,7 @@ export async function testRuntime(
             headers: { 'Content-Type': 'application/json' },
           });
         }
-        if (
-          tidal &&
-          /^https:\/\/(?:auth|openapi|resources)\.tidal\.com\//.test(
-            request.url,
-          )
-        ) {
+        if (tidal && /^https:\/\/[a-z.-]+\.tidal\.com\//.test(request.url)) {
           const result = await tidal(request);
           return new RuntimeResponse(result.body, {
             status: result.status,
