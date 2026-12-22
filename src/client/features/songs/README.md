@@ -4,6 +4,7 @@
 
 - **Listening is private.** Audio comes through [our own server](../../../server/features/songs/README.md), so the music service never sees the listener, and the content policy allows no outside content. Only Open leaves the app.
 - **Nothing loads until the first tap.** Pausing keeps the place; finishing returns to the start. Leaving the card stops the sound and any download.
+- **A spinner replaces the icon after 200 ms of waiting**, before the first sound or if the song stalls; with reduced motion it is three still dots. The pause icon appears only once there is sound. Tapping while it waits cancels.
 - **One song plays at a time.** Starting one pauses the one before it.
 - **A failure replaces the song's name with a short message.** The next tap starts over with a new request. Events from a discarded player are ignored.
 - **Play starts inside the tap**, without waiting for a request first, because iPhones block sound that starts later.

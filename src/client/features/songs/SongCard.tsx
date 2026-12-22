@@ -13,7 +13,8 @@ export type SongDetails = {
   artist: string;
   colors: SongColors;
 };
-type Playback = 'stopped' | 'loading' | 'playing' | 'failed';
+// `stalled` is a song that ran out of audio partway through.
+type Playback = 'stopped' | 'loading' | 'playing' | 'stalled' | 'failed';
 
 // Until the browser knows the real length; previews are all about this long.
 const PREVIEW_SECONDS = 30;
@@ -42,7 +43,8 @@ export function SongCard({
   const [playback, setPlayback] = useState<Playback>('stopped');
   const [progress, setProgress] = useState(0);
   const audio = useRef<HTMLAudioElement | null>(null);
-  const active = playback === 'playing' || playback === 'loading';
+  const waiting = playback === 'loading' || playback === 'stalled';
+  const active = playback === 'playing' || waiting;
 
   function discard() {
     const current = audio.current;
@@ -64,7 +66,9 @@ export function SongCard({
         if (audio.current === created) handle();
       });
     on('playing', () => setPlayback('playing'));
-    on('waiting', () => setPlayback('loading'));
+    on('waiting', () =>
+      setPlayback((now) => (now === 'loading' ? now : 'stalled')),
+    );
     on('pause', () => setPlayback('stopped'));
     on('timeupdate', () => {
       const length = Number.isFinite(created.duration)
@@ -143,7 +147,10 @@ export function SongCard({
             aria-label={`${active ? 'Pause' : 'Play'} ${song.title} by ${song.artist}`}
             onClick={toggle}
           >
-            <PlayIcon active={active} loading={playback === 'loading'} />
+            <PlayIcon
+              audible={playback === 'playing' || playback === 'stalled'}
+              waiting={waiting}
+            />
           </button>
           <span role="status">
             {playback === 'failed' ? (
@@ -189,29 +196,59 @@ export function SongCard({
 
 // The play shape is Lucide's (ISC license), filled so its outline rounds the
 // corners. The pause bars are drawn to match.
-function PlayIcon({ active, loading }: { active: boolean; loading: boolean }) {
+// The pause icon appears only once there is sound. After a short wait the
+// stylesheet swaps either icon for the spinner, so quick loads never flash it.
+function PlayIcon({
+  audible,
+  waiting,
+}: {
+  audible: boolean;
+  waiting: boolean;
+}) {
   return (
     <svg
       className="song-play"
-      data-loading={loading || undefined}
+      data-waiting={waiting || undefined}
       viewBox="0 0 24 24"
       width={24}
       height={24}
       aria-hidden="true"
       fill="currentColor"
     >
-      {active ? (
-        <>
-          <rect x="4.5" y="3.5" width="5.5" height="17" rx="2.2" />
-          <rect x="14" y="3.5" width="5.5" height="17" rx="2.2" />
-        </>
-      ) : (
-        <path
-          d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
+      <g className="song-play-icon">
+        {audible ? (
+          <>
+            <rect x="4.5" y="3.5" width="5.5" height="17" rx="2.2" />
+            <rect x="14" y="3.5" width="5.5" height="17" rx="2.2" />
+          </>
+        ) : (
+          <path
+            d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        )}
+      </g>
+      {waiting && (
+        <g className="song-spinner">
+          <g
+            className="song-spinner-ring"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          >
+            <circle cx="12" cy="12" r="9" opacity="0.25" />
+            <path d="M12 3a9 9 0 0 1 9 9" />
+          </g>
+          {/* Shown instead of the ring when motion is reduced. */}
+          <g className="song-spinner-dots">
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="19" cy="12" r="2" />
+          </g>
+        </g>
       )}
     </svg>
   );

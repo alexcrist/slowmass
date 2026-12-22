@@ -935,13 +935,37 @@ a.notification-person:hover {
   .song-card::before {
     transition: transform 250ms linear;
   }
-  .song-play[data-loading] {
-    animation: song-loading 700ms 300ms ease-in-out infinite alternate;
+  .song-spinner-ring {
+    animation: song-spin 800ms linear infinite;
+    transform-origin: center;
+  }
+  .song-spinner-dots {
+    display: none;
   }
 }
-@keyframes song-loading {
+@media (prefers-reduced-motion: reduce) {
+  .song-spinner-ring {
+    display: none;
+  }
+}
+/* Swaps the icon for the spinner, but only after a noticeable wait. */
+.song-play[data-waiting] .song-play-icon {
+  animation: song-hide 0s 200ms forwards;
+}
+.song-spinner {
+  animation: song-hide 0s 200ms reverse both;
+}
+@keyframes song-hide {
+  from {
+    opacity: 1;
+  }
   to {
-    opacity: 0.3;
+    opacity: 0;
+  }
+}
+@keyframes song-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 .song-line {

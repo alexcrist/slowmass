@@ -63,8 +63,8 @@ const emit = (name: string, changes: Partial<FakeAudio> = {}, index = -1) =>
     Object.assign(player, changes);
     player.listeners.get(name)!();
   });
-const loading = () =>
-  renderer.root.findByProps({ className: 'song-play' }).props['data-loading'];
+const waiting = () =>
+  renderer.root.findByProps({ className: 'song-play' }).props['data-waiting'];
 const progress = () =>
   renderer.root.findByProps({ className: 'song-card' }).props.style[
     '--song-progress'
@@ -85,9 +85,9 @@ it('loads the preview on the first tap, from our own server, and pauses', async 
   expect(text()).not.toContain('Pause');
   await click('Play Song by Artist');
   expect(players.map((player) => player.src)).toEqual(['/preview']);
-  expect(loading()).toBe(true);
+  expect(waiting()).toBe(true);
   await emit('playing');
-  expect(loading()).toBeUndefined();
+  expect(waiting()).toBeUndefined();
   await emit('timeupdate', { currentTime: 15, duration: Infinity });
   expect(progress()).toBe(0.5);
   await click('Pause Song by Artist');
@@ -115,6 +115,28 @@ it('plays from the cover too, announcing only one control', async () => {
   expect(players[0].paused).toBe(false);
   await act(async () => cover().props.onClick());
   expect(players[0].paused).toBe(true);
+});
+it('shows the pause icon only once there is sound, and waits when it stalls', async () => {
+  await mount();
+  const pauseIcon = () =>
+    renderer.root
+      .findByProps({ className: 'song-play-icon' })
+      .findAllByType('rect').length > 0;
+  const spinner = () =>
+    renderer.root.findAllByProps({ className: 'song-spinner' }).length > 0;
+  expect([pauseIcon(), spinner()]).toEqual([false, false]);
+  await click('Play Song by Artist');
+  // Browsers also report waiting before the first sound.
+  await emit('waiting');
+  expect([pauseIcon(), spinner()]).toEqual([false, true]);
+  await emit('playing');
+  expect([pauseIcon(), spinner()]).toEqual([true, false]);
+  await emit('waiting');
+  expect([pauseIcon(), spinner()]).toEqual([true, true]);
+  // Tapping while it waits cancels.
+  await click('Pause Song by Artist');
+  expect(players[0].paused).toBe(true);
+  expect([pauseIcon(), spinner()]).toEqual([false, false]);
 });
 it('explains a failure and starts over on the next tap', async () => {
   await mount();
