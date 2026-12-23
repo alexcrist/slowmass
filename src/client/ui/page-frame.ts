@@ -82,11 +82,15 @@ export function frameGeometry(viewport: {
   };
 }
 
+// How long iOS may still be moving the viewport after the app returns.
+const RETURN_SETTLE_MS = 500;
+
 // Keeps the frame on the visible part of the screen. Returns the cleanup.
 export function followVisibleViewport(frame: HTMLElement) {
   const viewport = window.visualViewport;
   if (!viewport) return () => {};
   let pending = 0;
+  let settling: ReturnType<typeof setTimeout> | undefined;
   function apply() {
     pending = 0;
     if (!viewport) return;
@@ -109,19 +113,26 @@ export function followVisibleViewport(frame: HTMLElement) {
   function schedule() {
     if (!pending) pending = requestAnimationFrame(apply);
   }
+  // Returning from the background (opening a notification, the app
+  // switcher) can change the viewport without an event the page sees. The
+  // first reading may be one iOS is about to correct, so read again after.
+  function returned() {
+    schedule();
+    clearTimeout(settling);
+    settling = setTimeout(schedule, RETURN_SETTLE_MS);
+  }
   apply();
   viewport.addEventListener('resize', schedule);
   viewport.addEventListener('scroll', schedule);
-  // Returning from the background (opening a notification, the app
-  // switcher) can change the viewport without an event the page sees.
-  document.addEventListener('visibilitychange', schedule);
-  window.addEventListener('pageshow', schedule);
+  document.addEventListener('visibilitychange', returned);
+  window.addEventListener('pageshow', returned);
   return () => {
     cancelAnimationFrame(pending);
+    clearTimeout(settling);
     viewport.removeEventListener('resize', schedule);
     viewport.removeEventListener('scroll', schedule);
-    document.removeEventListener('visibilitychange', schedule);
-    window.removeEventListener('pageshow', schedule);
+    document.removeEventListener('visibilitychange', returned);
+    window.removeEventListener('pageshow', returned);
     frame.style.removeProperty('--frame-top');
     frame.style.removeProperty('--frame-height');
   };

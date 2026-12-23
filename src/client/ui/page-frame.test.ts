@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { followVisibleViewport, frameGeometry } from './page-frame';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it('covers exactly the visible part of the screen', () => {
   expect(frameGeometry({ offsetTop: 0, height: 844, scale: 1 })).toEqual({
@@ -86,6 +89,25 @@ it('follows the visual viewport, including after a return from the background', 
   expect(properties.get('--frame-top')).toBe('0px');
   stop();
   expect(properties.size).toBe(0);
+});
+
+it('reads the viewport again once iOS settles after a return', () => {
+  vi.useFakeTimers();
+  const { viewport, documentEvents, frame, properties, settle } = fakeScreen();
+  const stop = followVisibleViewport(frame);
+  viewport.offsetTop = 20;
+  documentEvents.dispatchEvent(new Event('visibilitychange'));
+  settle();
+  expect(properties.get('--frame-top')).toBe('20px');
+  // iOS corrects the offset without an event.
+  viewport.offsetTop = 0;
+  vi.advanceTimersByTime(500);
+  settle();
+  expect(properties.get('--frame-top')).toBe('0px');
+  // Unmounting cancels a reading still to come.
+  documentEvents.dispatchEvent(new Event('visibilitychange'));
+  stop();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('keeps the focused field visible when the keyboard shrinks the frame', () => {
