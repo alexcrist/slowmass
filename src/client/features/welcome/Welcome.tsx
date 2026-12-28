@@ -5,7 +5,12 @@ import { PasteLoginLink } from './PasteLoginLink';
 import { GoogleSignIn } from './GoogleSignIn';
 import { LoginSubmit } from './LoginSubmit';
 import { MemberApp } from '../people';
-import { EventPreview, type EventPreviewDetails } from '../events';
+import {
+  EventPreview,
+  preloadEventScreen,
+  preloadEventsScreen,
+  type EventPreviewDetails,
+} from '../events';
 import { api, jsonRequest, onUnauthorized } from '../../api';
 import { clearLocalPush } from '../push';
 import { loadStartup, type Bootstrap } from './startup';
@@ -139,6 +144,11 @@ export function Welcome() {
       }
     }
     void load();
+    // Download only screen code while bootstrap establishes the session.
+    // Opening an invitation records access and must wait for sign-in.
+    const route = currentRoute();
+    if (/^event\/[^/]+$/.test(route)) preloadEventScreen();
+    else if (route === 'events') preloadEventsScreen();
     return () => {
       controller.abort();
     };

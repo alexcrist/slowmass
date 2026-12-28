@@ -1010,6 +1010,7 @@ it.each(['path', 'fragment'])(
     location.hash = kind === 'fragment' ? `#event/${token}` : '';
     location.pathname = kind === 'path' ? `/event/${token}` : '/';
     await mount(createElement(Welcome));
+    expect(requests.map(({ path }) => path)).toEqual(['/api/bootstrap']);
     await reply(pending('/api/bootstrap'), {
       signInAvailable: true,
       user: null,
@@ -2690,6 +2691,47 @@ it('shows maybe guests in the row when no one is going', async () => {
     `/api/events/${id}/guests?status=maybe`,
   );
 });
+
+it.each(['onLoad', 'onError'])(
+  'shows the loaded list thumbnail until the full cover settles (%s)',
+  async (settled) => {
+    await mount(createElement(EventsPage, { canCreate: true }));
+    await reply(pending('/api/events?when=upcoming'), {
+      items: [
+        { ...details, isHost: true, response: null, counts: null, guests: 0 },
+      ],
+      next: null,
+    });
+    const row = renderer.root.findByProps({ className: 'event-row' });
+    const src = row.findByType('img').props.src;
+    row.props.onClick({
+      currentTarget: {
+        querySelector: () => ({
+          complete: true,
+          naturalWidth: 320,
+          getAttribute: () => src,
+        }),
+      },
+    });
+    await act(async () =>
+      renderer.update(createElement(EventPage, { id, linkProfiles: true })),
+    );
+    await reply(pending(`/api/events/${id}`), {
+      event: view({ counts: null }),
+    });
+    const cover = button('Enlarge event photo').findByType('img');
+    expect(cover.props.src).toBe(details.photoUrl);
+    expect(button('Enlarge event photo').props.style.background).toContain(
+      details.thumbnailUrl,
+    );
+    expect(cover.props.style.opacity).toBe(0);
+    await act(async () => cover.props[settled]());
+    expect(cover.props.style).toBeUndefined();
+    expect(
+      button('Enlarge event photo').props.style.background,
+    ).toBeUndefined();
+  },
+);
 
 it('opens the authorized event cover in the shared zoomable photo viewer and closes it', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));

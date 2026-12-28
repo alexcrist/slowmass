@@ -71,7 +71,10 @@ export type EventView = EventDetails & {
     response: Answer | null;
   };
 };
-export type EventItem = EventDetails & {
+export type EventItem = Omit<
+  EventDetails,
+  'description' | 'photoUrl' | 'over'
+> & {
   isHost: boolean;
   hostInvited?: boolean;
   response: Answer | null;

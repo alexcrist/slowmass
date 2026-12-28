@@ -2,7 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Env } from '../../env';
 import { chainResponse } from '../../pagination';
-import { getActiveSession, readAsMember } from '../../auth';
+import { getActiveSession, memberGate, readAsMember } from '../../auth';
 import { authConfigured } from '../../auth/options';
 import { PhotoError, privatePhoto } from '../../photos';
 import { eventShareHtml } from './share';
@@ -52,7 +52,7 @@ import {
   validLinkToken,
 } from './index';
 
-type Variables = { userId: string; complete: boolean };
+type Variables = { userId: string };
 export const events = new Hono<{ Bindings: Env; Variables: Variables }>();
 export const eventLinks = new Hono<{
   Bindings: Env;
@@ -66,23 +66,7 @@ export const eventShares = new Hono<{
 
 const notFound = { error: 'Event not found.' };
 
-// Members without a profile photo can take part in events they opened or
-// answered; creating and hosting require a finished profile.
-events.use('*', async (c, next) => {
-  if (!authConfigured(c.env))
-    return c.json({ error: 'Sign-in is not available yet.' }, 503);
-  const session = await getActiveSession(c.env, c.req.raw.headers);
-  if (!session) return c.json({ error: 'Sign in to continue.' }, 401);
-  c.set('userId', session.user.id);
-  c.set('complete', session.hasProfilePhoto);
-  await next();
-});
 const jsonLimit = bodyLimit({ maxSize: 12000 });
-function requireComplete(complete: boolean) {
-  return complete
-    ? null
-    : { error: 'Add a profile photo to finish setting up your account.' };
-}
 async function json(c: { req: { json: () => Promise<unknown> } }) {
   return c.req.json().catch(() => null);
 }
@@ -91,26 +75,9 @@ const detailsError = {
     'Give the event a title up to 120 characters, a start time, an end time after it (within 30 days), a description up to 4,000 characters and a location up to 300 characters.',
 };
 
-events.get('/', async (c) => {
-  const when = c.req.query('when') ?? 'upcoming';
-  if (when !== 'upcoming' && when !== 'past')
-    return c.json({ error: 'Invalid page.' }, 400);
-  try {
-    const pages = await chainResponse(
-      c.req.query('pages'),
-      c.req.query('cursor') ?? '',
-      (cursor) =>
-        listEvents(c.env.DB, c.get('userId'), when, parseCursor(cursor)),
-    );
-    if (pages) return c.json(pages);
-  } catch {
-    /* An invalid cursor. */
-  }
-  return c.json({ error: 'Invalid page.' }, 400);
-});
-events.post('/', jsonLimit, async (c) => {
-  const incomplete = requireComplete(c.get('complete'));
-  if (incomplete) return c.json(incomplete, 409);
+// Creation needs a profile photo. All remaining routes allow event-only
+// members. The shared gate overlaps only GETs with membership checks.
+events.post('/', memberGate(true), jsonLimit, async (c) => {
   const body = (await json(c)) as Record<string, unknown> | null;
   const details = parseDetails(body);
   if (!details || !validId(body?.id)) return c.json(detailsError, 400);
@@ -138,6 +105,24 @@ events.post('/', jsonLimit, async (c) => {
       409,
     );
   return c.json({ id: body.id, state });
+});
+events.use('*', memberGate(false));
+events.get('/', async (c) => {
+  const when = c.req.query('when') ?? 'upcoming';
+  if (when !== 'upcoming' && when !== 'past')
+    return c.json({ error: 'Invalid page.' }, 400);
+  try {
+    const pages = await chainResponse(
+      c.req.query('pages'),
+      c.req.query('cursor') ?? '',
+      (cursor) =>
+        listEvents(c.env.DB, c.get('userId'), when, parseCursor(cursor)),
+    );
+    if (pages) return c.json(pages);
+  } catch {
+    /* An invalid cursor. */
+  }
+  return c.json({ error: 'Invalid page.' }, 400);
 });
 events.get('/:id', async (c) => {
   const event = await findEvent(c.env, c.get('userId'), c.req.param('id'));
@@ -253,10 +238,9 @@ events.put('/:id/photo', async (c) => {
 // Opening an event link while signed in records it and returns the event.
 events.post('/open', bodyLimit({ maxSize: 1024 }), async (c) => {
   const body = (await json(c)) as Record<string, unknown> | null;
-  const id = validLinkToken(body?.token)
-    ? await openEvent(c.env.DB, c.get('userId'), body.token)
+  const event = validLinkToken(body?.token)
+    ? await openEvent(c.env, c.get('userId'), body.token)
     : null;
-  const event = id ? await findEvent(c.env, c.get('userId'), id) : null;
   return event
     ? c.json({ id: event.id, event })
     : c.json(

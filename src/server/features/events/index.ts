@@ -311,18 +311,26 @@ type EventRow = EventDetails &
     width: number;
     height: number;
   };
-const detailColumns = `e.id,e.title,e.description,e.location,e.starts_at AS startsAt,
+const listColumns = `e.id,e.title,e.location,e.starts_at AS startsAt,
  e.ends_at AS endsAt,e.time_zone AS timeZone,e.cancelled_at AS cancelledAt,e.width,e.height,
  ${eventTheme('e')} AS theme,${eventFont('e')} AS fontPairing`;
-function publicDetails(row: EventRow) {
+const detailColumns = `${listColumns},e.description`;
+type ListRow = Omit<EventRow, 'description'>;
+function publicSummary(row: ListRow) {
   const { cancelledAt, theme, fontPairing, ...details } = row;
   return {
     ...details,
     appearance: { theme, fontPairing },
     cancelled: cancelledAt !== null,
+    thumbnailUrl: `/media/events/${row.id}?size=thumb`,
+  };
+}
+function publicDetails({ description, ...row }: EventRow) {
+  return {
+    ...publicSummary(row),
+    description,
     over: (row.endsAt ?? row.startsAt + EVENT_OVER_AFTER) <= Date.now(),
     photoUrl: `/media/events/${row.id}`,
-    thumbnailUrl: `/media/events/${row.id}?size=thumb`,
   };
 }
 type Host = {
@@ -417,7 +425,19 @@ export async function hostCandidates(
 const visibleResponder = `JOIN membership rm ON rm.user_id=r.user_id AND rm.status='active'
  JOIN profile rp ON rp.user_id=r.user_id`;
 
-async function readEvent(db: D1Database, viewer: string, id: string) {
+type DetailRow = EventRow & {
+  isHost: number;
+  isCreator: number;
+  hostInvited: number;
+  hostInviter: string | null;
+  response: ResponseStatus | null;
+  link: string | null;
+} & Record<ResponseStatus, number | null>;
+function eventRead(
+  db: D1Database,
+  viewer: string,
+  target: { id: string } | { linkHash: string },
+) {
   return db
     .prepare(
       `WITH viewer AS (SELECT ? AS id) SELECT ${detailColumns},
@@ -435,19 +455,9 @@ async function readEvent(db: D1Database, viewer: string, id: string) {
         WHERE r.event_id=e.id AND r.status='${status}' AND NOT ${blocked('viewer.id', 'r.user_id')}) END AS ${status}`,
         )
         .join(',')}
-      FROM event e CROSS JOIN viewer WHERE e.id=? AND ${viewing}`,
+      FROM event e CROSS JOIN viewer WHERE ${'id' in target ? 'e.id' : 'e.link_hash'}=? AND ${viewing}`,
     )
-    .bind(viewer, Date.now(), id)
-    .first<
-      EventRow & {
-        isHost: number;
-        isCreator: number;
-        hostInvited: number;
-        hostInviter: string | null;
-        response: ResponseStatus | null;
-        link: string | null;
-      } & Record<ResponseStatus, number | null>
-    >();
+    .bind(viewer, Date.now(), 'id' in target ? target.id : target.linkHash);
 }
 // Accepting is retry-safe: the pending invitation goes once its member is a host.
 export async function acceptHosting(
@@ -542,7 +552,22 @@ async function previewGuests(db: D1Database, viewer: string, id: string) {
 }
 
 export async function findEvent(env: Env, viewer: string, id: string) {
-  const row = await readEvent(env.DB, viewer, id);
+  const row = await eventRead(env.DB, viewer, { id }).first<DetailRow>();
+  return eventView(env, viewer, row);
+}
+
+// Record the current link version and read the authorized event in one
+// transaction. Hosts and repeat visitors may legitimately write no rows.
+export async function openEvent(env: Env, viewer: string, token: string) {
+  const target = { linkHash: await invitationTokenHash(token) };
+  const [, read] = await env.DB.batch<DetailRow>([
+    eventAccess(env.DB, viewer, target),
+    eventRead(env.DB, viewer, target),
+  ]);
+  return eventView(env, viewer, read.results[0] ?? null);
+}
+
+async function eventView(env: Env, viewer: string, row: DetailRow | null) {
   if (!row) return null;
   const {
     isHost,
@@ -556,14 +581,21 @@ export async function findEvent(env: Env, viewer: string, id: string) {
     declined,
     ...event
   } = row;
+  const [eventHosts, guestPreview, pendingHostMembers, url] = await Promise.all(
+    [
+      hosts(env.DB, event.id, viewer),
+      !isHost && !response ? previewGuests(env.DB, viewer, event.id) : null,
+      isHost ? pendingHosts(env.DB, event.id, viewer) : [],
+      linkUrl(env, link),
+    ],
+  );
   return {
     ...publicDetails(event),
-    hosts: await hosts(env.DB, id, viewer),
+    hosts: eventHosts,
     // Older loaded clients expect a string array; never put member objects in it.
     pendingHosts: [],
-    guestPreview:
-      !isHost && !response ? await previewGuests(env.DB, viewer, id) : null,
-    pendingHostMembers: isHost ? await pendingHosts(env.DB, id, viewer) : [],
+    guestPreview,
+    pendingHostMembers,
     // Only hosts and people who answered see how others answered.
     counts:
       going === null || maybe === null || declined === null
@@ -571,7 +603,7 @@ export async function findEvent(env: Env, viewer: string, id: string) {
         : { going, maybe, declined },
     // Everyone who can see the event can share its one URL. There is none when
     // the credential cannot be recovered (after a restore quarantine).
-    url: await linkUrl(env, link),
+    url,
     viewer: {
       isHost: Boolean(isHost),
       isCreator: Boolean(isCreator),
@@ -780,22 +812,6 @@ export async function eventPreviewMediaKey(
     .bind(await invitationTokenHash(token), viewer, viewer, viewer)
     .first<{ key: string }>();
   return row?.key ?? null;
-}
-
-// Opening the current link records the version for this member and returns
-// the event to show.
-export async function openEvent(db: D1Database, viewer: string, token: string) {
-  await eventAccess(db, viewer, {
-    linkHash: await invitationTokenHash(token),
-  }).run();
-  const row = await db
-    .prepare(
-      `WITH viewer AS (SELECT ? AS id) SELECT e.id FROM event e CROSS JOIN viewer
-      WHERE e.link_hash=? AND ${viewing}`,
-    )
-    .bind(viewer, await invitationTokenHash(token))
-    .first<{ id: string }>();
-  return row?.id ?? null;
 }
 
 // Covers load with the session after the same access checks as a read.
@@ -1448,12 +1464,12 @@ export async function listEvents(
         SELECT h.event_id FROM viewer CROSS JOIN event_host h ON h.user_id=viewer.id
         UNION SELECT r.event_id FROM viewer CROSS JOIN event_response r ON r.user_id=viewer.id
         UNION SELECT a.event_id FROM viewer CROSS JOIN event_access a ON a.user_id=viewer.id
-      ) SELECT ${detailColumns},${hosting} AS isHost,NOT ${hosting} AND ${promotable} AS hostInvited,
+      ) SELECT ${listColumns},${hosting} AS isHost,NOT ${hosting} AND ${promotable} AS hostInvited,
         (SELECT status FROM event_response WHERE event_id=e.id AND user_id=viewer.id) AS response,
         ${answerCount('going')} AS going,${answerCount('maybe')} AS maybe,
-        (SELECT COUNT(*) FROM event_response r ${visibleResponder}
+        CASE WHEN NOT ${hosting} AND NOT ${answered} THEN (SELECT COUNT(*) FROM event_response r ${visibleResponder}
           WHERE r.event_id=e.id AND r.status IN ('going','maybe')
-          AND NOT ${blocked('viewer.id', 'r.user_id')}) AS guests
+          AND NOT ${blocked('viewer.id', 'r.user_id')}) END AS guests
       FROM mine CROSS JOIN event e ON e.id=mine.event_id CROSS JOIN viewer
       WHERE ${viewing} AND ${
         upcoming
@@ -1472,13 +1488,13 @@ export async function listEvents(
       cursor?.key ?? '',
     )
     .all<
-      EventRow & {
+      ListRow & {
         isHost: number;
         hostInvited: number;
         response: ResponseStatus | null;
         going: number | null;
         maybe: number | null;
-        guests: number;
+        guests: number | null;
       }
     >();
   const items = rows.results.slice(0, 20);
@@ -1486,12 +1502,12 @@ export async function listEvents(
   return {
     items: items.map(
       ({ isHost, hostInvited, response, going, maybe, guests, ...event }) => ({
-        ...publicDetails(event),
+        ...publicSummary(event),
         isHost: Boolean(isHost),
         hostInvited: Boolean(hostInvited),
         response,
         counts: going === null || maybe === null ? null : { going, maybe },
-        guests,
+        guests: guests ?? (going ?? 0) + (maybe ?? 0),
       }),
     ),
     next:

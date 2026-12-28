@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { forget, remembered } from '../../api/memory';
 import { profileHref } from '../../navigation';
 import { FocusedPhoto } from '../../ui/FocusedPhoto';
 import { EventDescription } from './description';
@@ -65,6 +66,14 @@ export function PersonPhoto({
 // The cover leads the page at the column's full width; a tall cover is
 // cropped to keep the title in view, and enlarging it shows the whole photo.
 function EventCover({ event }: { event: EventDetails }) {
+  const [preview, setPreview] = useState(
+    () =>
+      Boolean(event.thumbnailUrl) &&
+      remembered<string>('event-thumbnail') === event.thumbnailUrl,
+  );
+  useEffect(() => {
+    if (preview) forget('event-thumbnail');
+  }, [preview]);
   return (
     <FocusedPhoto
       title="Event photo"
@@ -72,6 +81,9 @@ function EventCover({ event }: { event: EventDetails }) {
       triggerClass="event-photo event-photo-button"
       triggerStyle={{
         ['--event-photo-ratio' as string]: `${event.width} / ${event.height}`,
+        background: preview
+          ? `center / cover no-repeat url("${event.thumbnailUrl}")`
+          : undefined,
       }}
       openingZoom={1}
       src={event.photoUrl}
@@ -85,6 +97,9 @@ function EventCover({ event }: { event: EventDetails }) {
         height={event.height}
         alt={`Cover photo for ${event.title}`}
         fetchPriority="high"
+        style={preview ? { opacity: 0 } : undefined}
+        onLoad={() => setPreview(false)}
+        onError={() => setPreview(false)}
       />
     </FocusedPhoto>
   );
@@ -218,7 +233,7 @@ export function EventSummary({
       {event.over && !event.cancelled && (
         <p className="event-notice">This event is over.</p>
       )}
-      <EventCover event={event} />
+      <EventCover key={event.id} event={event} />
       <div className="event-title-row">
         <h2 className="event-title">{event.title}</h2>
       </div>

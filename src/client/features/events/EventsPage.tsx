@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { remember } from '../../api/memory';
 import { eventHref } from '../../navigation';
 import { usePageHistory } from '../../navigation/PageHistory';
 import { ScrollPagesEnd } from '../../navigation/ScrollPagesEnd';
@@ -181,6 +182,16 @@ function yourStatus(event: EventItem) {
     : { label: 'Invited', kind: 'invited', emoji: null };
 }
 
+// Pass only a hint about the thumbnail the browser has already loaded.
+// The event page still uses the authorized, revalidating media URL.
+function previewCover(e: React.MouseEvent<HTMLAnchorElement>) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented)
+    return;
+  const image = e.currentTarget.querySelector('img');
+  if (image?.complete && image.naturalWidth)
+    remember('event-thumbnail', image.getAttribute('src'));
+}
+
 function EventRow({ event, now }: { event: EventItem; now: number }) {
   const soon = eventSoon(event, now);
   const status = yourStatus(event);
@@ -189,6 +200,7 @@ function EventRow({ event, now }: { event: EventItem; now: number }) {
     <a
       className="event-row"
       href={eventHref(event.id)}
+      onClick={previewCover}
       style={rowStyle(event.appearance)}
       data-scheme={palettes[event.appearance.theme].scheme}
       data-font={event.appearance.fontPairing}
@@ -239,6 +251,7 @@ function PastRow({ event }: { event: EventItem }) {
     <a
       className="event-row"
       href={eventHref(event.id)}
+      onClick={previewCover}
       style={
         {
           '--event-row-font': heading,

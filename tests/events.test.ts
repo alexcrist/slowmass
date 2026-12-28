@@ -771,6 +771,7 @@ it('previews a linked event, shows details after sign-in, and guests after answe
       await runtime.request('bob', `/api/events/${id}`)
     ).json()) as object),
   });
+  expect(await (await open('bob', token)).json()).toEqual(openedView);
   const opened = await runtime.db
     .prepare("SELECT link_id FROM event_access WHERE user_id='bob'")
     .first('link_id');
@@ -921,6 +922,12 @@ it('admits answers through the current link and keeps them without it', async ()
   await runtime.db
     .prepare("UPDATE membership SET status='disabled' WHERE user_id='david'")
     .run();
+  // Concurrent GET results must never reach a disabled member.
+  for (const path of ['/api/events', `/api/events/${id}`]) {
+    const denied = await runtime.request('david', path);
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toEqual({ error: 'Sign in to continue.' });
+  }
   expect(
     await (
       await runtime.request('bob', `/api/events/${id}/guests?status=declined`)
@@ -1418,7 +1425,23 @@ it('lists headcounts and a few faces, keeping answer counts for hosts and guests
   // Someone who only opened the link sees the combined headcount, as on the
   // event page.
   const [opened] = await list('david');
-  expect(opened).toMatchObject({ title: 'Party', counts: null, guests: 2 });
+  expect(opened).toMatchObject({
+    title: 'Party',
+    counts: null,
+    guests: 2,
+    thumbnailUrl: `/media/events/${party.id}?size=thumb`,
+  });
+  for (const field of ['description', 'over', 'photoUrl'])
+    expect(opened).not.toHaveProperty(field);
+  expect(
+    await (await runtime.request('david', `/api/events/${party.id}`)).json(),
+  ).toMatchObject({
+    event: {
+      description: 'Bring a dish',
+      over: false,
+      photoUrl: `/media/events/${party.id}`,
+    },
+  });
   // Blocked people leave the counts.
   await runtime.db.prepare("INSERT INTO block VALUES('alice','carol',1)").run();
   expect(await list('alice')).toMatchObject([
