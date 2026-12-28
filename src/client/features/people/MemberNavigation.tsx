@@ -1,4 +1,5 @@
 import { profileHref } from '../../navigation';
+import { refreshFeed } from '../install';
 import { NewEventLink } from '../events';
 import { AvatarRing, NavIcon, useSelectionMotion } from './NavIcon';
 import type { Profile } from './ProfileForm';
@@ -27,11 +28,28 @@ export function MemberNavigation({
   unreadCount: number | null;
 }) {
   const animate = useSelectionMotion(page);
+  const reselectFeed =
+    page === 'feed' && !eventOnly
+      ? (event: React.MouseEvent<HTMLAnchorElement>) => {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return;
+          event.preventDefault();
+          refreshFeed();
+        }
+      : undefined;
   return (
     <nav className="app-navigation" aria-label="Main navigation">
       <a
         className="site-name nav-brand"
         href="#feed"
+        onClick={reselectFeed}
         aria-label="slowmass home"
       >
         <span className="nav-logo" aria-hidden="true">
@@ -65,6 +83,7 @@ export function MemberNavigation({
               }
               key={item.page}
               href={href}
+              onClick={item.page === 'feed' ? reselectFeed : undefined}
               aria-label={item.label}
               aria-description={
                 [

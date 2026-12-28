@@ -1250,12 +1250,16 @@ a.notification-person:hover {
 @media (display-mode: standalone) {
   .masthead {
     padding-top: max(8px, env(safe-area-inset-top));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .masthead {
     transition: padding-top 300ms ease-out;
   }
-  /* Room for the pull-to-reload spinner above the header while it spins. */
-  [data-pull-refreshing] .masthead {
-    padding-top: calc(env(safe-area-inset-top) + 50px);
-  }
+}
+/* Room for the pull-to-reload spinner above the header while it spins. */
+[data-pull-refreshing] .masthead {
+  padding-top: calc(env(safe-area-inset-top) + 50px);
 }
 
 .settings-links {
@@ -4350,6 +4354,18 @@ html {
   inset: 0 auto auto 0;
   max-width: none;
   max-height: none;
+}
+.photo-pinch {
+  pointer-events: none;
+  z-index: 40;
+  background: rgb(0 0 0 / 55%);
+}
+.photo-pinch[data-returning] {
+  opacity: 0;
+  transition: opacity 100ms ease-out 200ms;
+}
+.photo-pinch[data-returning] .image-viewer-photo {
+  transition: transform 300ms cubic-bezier(0.2, 0.85, 0.32, 1.14);
 }
 @media (prefers-reduced-motion: no-preference) {
   .photo-zoom-stage[data-animate-zoom] .image-viewer-photo {

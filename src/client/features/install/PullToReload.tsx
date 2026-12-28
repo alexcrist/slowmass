@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { pageScrollTop } from '../../ui/page-frame';
+import { pageScrollTop, scrollPageTo } from '../../ui/page-frame';
 import {
   afterLoad,
   installedOnIos,
@@ -25,17 +25,19 @@ const REST_GAP = 38;
 
 type Phase = 'idle' | 'refreshing' | 'leaving';
 
-// The installed iPhone/iPad app has no reload control, so pulling down from
-// the top reloads the whole app, picking up a new version too. On release the
-// arrow becomes a spinner that stays up through the reload until the new
-// page's screen has loaded, while the header is held down below it. Android's installed app keeps Chrome's own
-// pull-to-refresh, and browser tabs keep their reload button, so neither
-// shows this.
+const FEED_REFRESH = 'slowmass:refresh-feed';
+
+export function refreshFeed() {
+  window.dispatchEvent(new Event(FEED_REFRESH));
+}
+
+// Reselecting Feed and releasing an installed iOS pull share the spinner,
+// reload and recovery sequence. Only iOS needs the custom touch gesture.
 export function PullToReload() {
   const indicator = useRef<HTMLDivElement>(null);
   // On a page reloaded by a pull, how long the spinner has already run.
   const [resumedSpin] = useState(() => {
-    const at = installedOnIos() ? resumingPullReload() : null;
+    const at = resumingPullReload();
     return at === null ? null : Math.max(0, Date.now() - at);
   });
   const [phase, setPhase] = useState<Phase>(
@@ -44,7 +46,7 @@ export function PullToReload() {
   const spinStartedAt = useRef(0);
   const busy = useRef(phase !== 'idle');
   const shown = useRef(0);
-  const reloadHere = useRef(false);
+  const reloadHere = useRef<string | null>(null);
 
   // Styled directly so following the finger never re-renders the app.
   function draw(progress: number) {
@@ -62,9 +64,10 @@ export function PullToReload() {
   }
 
   useEffect(() => {
-    if (!installedOnIos()) return;
     let frame = 0;
-    const stopReturn = () => cancelAnimationFrame(frame);
+    const stopReturn = () => {
+      if (frame) cancelAnimationFrame(frame);
+    };
     // A short pull eases back rather than vanishing, and a finger that
     // catches it on the way resumes from what is still shown.
     const returnToRest = () => {
@@ -77,26 +80,58 @@ export function PullToReload() {
       };
       frame = requestAnimationFrame(step);
     };
-    const stop = watchPullToReload({
-      shown: () => shown.current,
-      busy: () => busy.current,
-      follow(progress) {
-        stopReturn();
-        draw(progress);
-      },
-      release(reload) {
-        stopReturn();
-        if (!reload) return returnToRest();
-        draw(1);
-        busy.current = true;
-        reloadHere.current = true;
-        spinStartedAt.current = Date.now();
-        setPhase('refreshing');
-      },
-    });
-    return () => {
+    function release(reload: boolean) {
       stopReturn();
-      stop();
+      if (!reload) return returnToRest();
+      draw(1);
+      busy.current = true;
+      reloadHere.current = location.href;
+      spinStartedAt.current = Date.now();
+      setPhase('refreshing');
+    }
+    function refresh() {
+      if (busy.current) return;
+      stopReturn();
+      busy.current = true;
+      const from = pageScrollTop();
+      if (
+        from <= 0 ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        scrollPageTo(0);
+        return release(true);
+      }
+      const url = location.href;
+      const started = performance.now();
+      const step = (now: number) => {
+        if (location.href !== url) {
+          busy.current = false;
+          draw(0);
+          return;
+        }
+        const t = Math.min(1, Math.max(0, (now - started) / 250));
+        scrollPageTo(from * (1 - t) ** 3);
+        if (t < 1) frame = requestAnimationFrame(step);
+        else release(true);
+      };
+      frame = requestAnimationFrame(step);
+    }
+    const stop = installedOnIos()
+      ? watchPullToReload({
+          shown: () => shown.current,
+          busy: () => busy.current,
+          follow(progress) {
+            stopReturn();
+            draw(progress);
+          },
+          release,
+        })
+      : undefined;
+    window.addEventListener(FEED_REFRESH, refresh);
+    return () => {
+      window.removeEventListener(FEED_REFRESH, refresh);
+      stopReturn();
+      stop?.();
     };
   }, []);
 
@@ -124,6 +159,11 @@ export function PullToReload() {
     busy.current = phase !== 'idle';
     if (phase === 'refreshing' && reloadHere.current) {
       const timer = setTimeout(() => {
+        if (location.href !== reloadHere.current) {
+          reloadHere.current = null;
+          setPhase('leaving');
+          return;
+        }
         markPullReload(spinStartedAt.current);
         location.reload();
       }, MORPH_MS);

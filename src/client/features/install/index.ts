@@ -4,4 +4,4 @@ export {
   InstallProvider,
   useInstallState,
 } from './InstallApp';
-export { PullToReload } from './PullToReload';
+export { PullToReload, refreshFeed } from './PullToReload';

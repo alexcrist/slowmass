@@ -43,8 +43,7 @@ function centered(width: number, height: number, zoom: number): Frame {
   };
 }
 
-// Limit a pan to the photo edges. An inline pinch can start partway outside
-// the viewport, so allow that starting position until the user moves inward.
+// Limit a pan to the photo edges without snapping an off-center zoom.
 function bounded(
   position: number,
   previous: number,
@@ -90,11 +89,39 @@ export function FocusedPhoto({
   const [animateZoom, setAnimateZoom] = useState(false);
   const mouse = useRef<Point | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  const touched = useRef(false);
+  const pinch = useRef<{ start: Gesture; origin: Frame } | null>(null);
+  const [preview, setPreview] = useState<Frame | null>(null);
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (!returning) return;
+    const timer = setTimeout(() => {
+      setPreview(null);
+      setReturning(false);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [returning]);
+
+  // React delegates touchstart passively. Keep one-finger scrolling native,
+  // but prevent the page from taking over a two-finger pan.
+  useEffect(() => {
+    const button = trigger.current;
+    function holdPage(e: TouchEvent) {
+      if (e.touches.length === 2 && e.cancelable) e.preventDefault();
+    }
+    button?.addEventListener?.('touchstart', holdPage, { passive: false });
+    return () => button?.removeEventListener?.('touchstart', holdPage);
+  }, []);
+
   function inlineFrame() {
     const image = trigger.current?.querySelector('img');
     if (!image) return centered(photo.width, photo.height, openingZoom);
     const rect = image.getBoundingClientRect();
-    const scale = Math.min(
+    const size =
+      window.getComputedStyle?.(image).objectFit === 'cover'
+        ? Math.max
+        : Math.min;
+    const scale = size(
       image.clientWidth / photo.width,
       image.clientHeight / photo.height,
     );
@@ -151,7 +178,6 @@ export function FocusedPhoto({
   }
   function start(touches: TouchList) {
     previous.current = fingers(touches);
-    if (!frame && touches.length === 2) setFrame(inlineFrame());
   }
   function drag(touches: TouchList) {
     const now = fingers(touches),
@@ -187,14 +213,52 @@ export function FocusedPhoto({
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, [open, photo.width, photo.height, openingZoom]);
+  function releasePinch() {
+    if (!pinch.current) return;
+    pinch.current = null;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPreview(null);
+      return;
+    }
+    setPreview(inlineFrame());
+    setReturning(true);
+  }
   const touchHandlers = {
-    onTouchStart: (e: React.TouchEvent) => start(e.touches),
-    onTouchMove: (e: React.TouchEvent) => drag(e.touches),
+    onTouchStart: (e: React.TouchEvent) => {
+      touched.current = true;
+      const start = fingers(e.touches);
+      previous.current = start;
+      if (e.touches.length !== 2 || !start?.distance) return;
+      const origin = inlineFrame();
+      pinch.current = { start, origin };
+      setReturning(false);
+      setPreview(origin);
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      const now = fingers(e.touches);
+      if (!pinch.current || !now || e.touches.length !== 2) return;
+      // Anchor to the initial contacts so reversing the pinch retraces it.
+      const { start, origin } = pinch.current;
+      const ratio = Math.max(
+        1,
+        Math.min(
+          now.distance / start.distance,
+          (8 * fit(photo.width, photo.height)) / origin.scale,
+        ),
+      );
+      setPreview({
+        scale: origin.scale * ratio,
+        x: now.x - (start.x - origin.x) * ratio,
+        y: now.y - (start.y - origin.y) * ratio,
+      });
+    },
     onTouchEnd: (e: React.TouchEvent) => {
       previous.current = fingers(e.touches);
+      if (e.touches.length < 2) releasePinch();
     },
     onTouchCancel: () => {
       previous.current = null;
+      releasePinch();
     },
   };
   function wheel(e: React.WheelEvent) {
@@ -253,15 +317,40 @@ export function FocusedPhoto({
         aria-expanded={!!frame}
         {...touchHandlers}
         onWheel={wheel}
-        onClick={() =>
+        onPointerDown={(e) => {
+          touched.current = e.pointerType === 'touch';
+        }}
+        onClick={(e) => {
+          // Older browsers synthesize a mouse click after touch. Keyboard
+          // and assistive activations have zero detail.
+          if (touched.current && e?.detail !== 0) return;
           setFrame(
             (current) =>
               current ?? centered(photo.width, photo.height, openingZoom),
-          )
-        }
+          );
+        }}
       >
         {children}
       </button>
+      {preview && (
+        <div
+          className="photo-zoom-stage photo-pinch"
+          aria-hidden="true"
+          data-returning={returning || undefined}
+        >
+          <img
+            className="image-viewer-photo"
+            src={photo.src}
+            alt=""
+            draggable={false}
+            style={{
+              width: photo.width,
+              height: photo.height,
+              transform: `translate3d(${preview.x}px,${preview.y}px,0) scale(${preview.scale})`,
+            }}
+          />
+        </div>
+      )}
       {frame && (
         <Dialog title={title} appearance="image" onClose={close}>
           <div

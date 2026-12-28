@@ -1,3 +1,4 @@
+import { PullToReload } from '../src/client/features/install';
 import { Compose } from '../src/client/features/posts/Compose';
 import { mockUploads } from './support/upload';
 import { act, createElement, type ReactElement } from 'react';
@@ -1481,7 +1482,7 @@ it('opens and dismisses the zoomable post photo at phone width', async () => {
   expect(renderer.root.findAllByType('dialog')).toHaveLength(0);
 });
 
-it('continues a feed pinch inside the viewer around the moving midpoint', async () => {
+it('tracks a feed pinch and springs back when either finger lifts', async () => {
   Object.assign(window, { innerWidth: 400, innerHeight: 800 });
   await act(async () => {
     renderer = create(createElement(PostList), {
@@ -1515,12 +1516,51 @@ it('continues a feed pinch inside the viewer around the moving midpoint', async 
       { clientX: b, clientY: 300 },
     ],
   });
-  await act(async () => trigger.props.onTouchStart(touches(100, 200)));
-  await act(async () => trigger.props.onTouchMove(touches(75, 225)));
-  const image = renderer.root.findByType('dialog').findByType('img');
+  vi.useFakeTimers();
+  const single = { touches: [{ clientX: 100, clientY: 300 }] };
+  await act(async () => trigger.props.onTouchStart(single));
+  await act(async () => trigger.props.onTouchEnd({ touches: [] }));
+  await act(async () => trigger.props.onClick({ detail: 1 }));
+  expect(renderer.root.findAllByType('dialog')).toHaveLength(0);
+  const previews = () =>
+    renderer.root.findAllByProps({ className: 'photo-zoom-stage photo-pinch' });
+  expect(previews()).toHaveLength(0);
+  const zoom = async () => {
+    await act(async () => trigger.props.onTouchStart(touches(100, 200)));
+    await act(async () => trigger.props.onTouchMove(touches(75, 225)));
+  };
+  await zoom();
+  expect(renderer.root.findAllByType('dialog')).toHaveLength(0);
+  const image = previews()[0]!.findByType('img');
   expect(image.props.style.transform).toBe(
     'translate3d(-15px,0px,0) scale(1.125)',
   );
+  await act(async () => trigger.props.onTouchEnd(single));
+  await act(async () => trigger.props.onTouchMove(single));
+  expect(image.props.style.transform).toBe(
+    'translate3d(40px,100px,0) scale(0.75)',
+  );
+  expect(previews()[0]!.props['data-returning']).toBe(true);
+  await act(async () => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(previews()).toHaveLength(0);
+  await zoom();
+  await act(async () => trigger.props.onTouchCancel());
+  await zoom();
+  await act(async () => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(previews()).toHaveLength(1);
+  vi.spyOn(window, 'matchMedia').mockReturnValue({
+    ...window.matchMedia(''),
+    matches: true,
+  });
+  await act(async () => trigger.props.onTouchCancel());
+  expect(previews()).toHaveLength(0);
+  await act(async () => trigger.props.onPointerDown({ pointerType: 'mouse' }));
+  await act(async () => trigger.props.onClick({ detail: 1 }));
+  expect(renderer.root.findAllByType('dialog')).toHaveLength(1);
 });
 
 it('clears previous photo details during navigation, ignores a late, aborted response, and shows a remembered photo only until its reread fails', async () => {
@@ -1939,7 +1979,7 @@ it('saves an edited username and updates own-profile navigation after a conflict
   ).toBe('#profile/alice_new');
 });
 
-// Tabs are plain links: selecting one changes the hash unless it is current.
+// Ordinary navigation stays a plain link. Only reselecting Feed overrides it.
 async function selectTab(label: string) {
   const link = renderer.root
     .findAllByType('a')
@@ -1953,7 +1993,7 @@ async function selectTab(label: string) {
   });
 }
 
-it('selecting the current tab again keeps the page and its draft without new reads', async () => {
+it('reselecting New post preserves its draft and switching to Feed navigates normally', async () => {
   location.hash = '#compose';
   await mount(
     createElement(MemberApp, {
@@ -1973,10 +2013,64 @@ it('selecting the current tab again keeps the page and its draft without new rea
   );
   await selectTab('Feed');
   await reply(pending('/api/posts?'), { items: [], next: null });
-  const count = requests.length;
-  await selectTab('Feed');
-  expect(requests).toHaveLength(count);
+  expect(location.reload).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  'reselecting Feed scrolls to the top and uses the pull reload sequence (navigate away: %s)',
+  async (leave) => {
+    const toggleAttribute = vi.fn();
+    Object.assign(document, { documentElement: { toggleAttribute } });
+    Object.assign(location, { href: 'https://slowmass.com/#feed' });
+    await mount(
+      createElement(
+        'div',
+        null,
+        createElement(MemberApp, {
+          initialProfile: ownProfile,
+          onSignOut: vi.fn(),
+          signingOut: false,
+        }),
+        createElement(PullToReload),
+      ),
+    );
+    await reply(pending('/api/posts?'), { items: [], next: null });
+    const feed = renderer.root.findByProps({ 'aria-label': 'Feed' });
+    const click = { button: 0, preventDefault: vi.fn() };
+    await act(async () => feed.props.onClick({ ...click, metaKey: true }));
+    expect(click.preventDefault).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    const frame = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', frame);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    Object.assign(window, { scrollY: 800 });
+    await act(async () => {
+      feed.props.onClick(click);
+      feed.props.onClick(click);
+    });
+    expect(click.preventDefault).toHaveBeenCalledTimes(2);
+    expect(frame).toHaveBeenCalledTimes(1);
+    await act(async () => frame.mock.calls[0]![0](performance.now() + 300));
+    expect(window.scrollTo).toHaveBeenLastCalledWith({
+      top: 0,
+      behavior: 'instant',
+    });
+    expect(toggleAttribute).toHaveBeenLastCalledWith(
+      'data-pull-refreshing',
+      true,
+    );
+    expect(visibleText()).toContain('Reloading…');
+    if (leave) location.href = 'https://slowmass.com/#compose';
+    await act(async () => {
+      vi.advanceTimersByTime(399);
+    });
+    expect(location.reload).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(location.reload).toHaveBeenCalledTimes(leave ? 0 : 1);
+  },
+);
 
 it('Profile navigates home from another member and Settings hides empty blocked accounts', async () => {
   location.hash = '#profile/bob';
