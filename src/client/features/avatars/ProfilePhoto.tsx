@@ -16,6 +16,7 @@ export function ProfilePhoto({
       triggerLabel={`Enlarge ${handle}'s profile photo`}
       triggerClass="profile-photo-button"
       openingZoom={1}
+      opensOnTap
       src={avatarSrc(handle, avatar, 'large')}
       alt={`${handle}'s profile photo`}
       width={1600}

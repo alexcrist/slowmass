@@ -64,6 +64,7 @@ export function FocusedPhoto({
   triggerClass,
   triggerStyle,
   openingZoom,
+  opensOnTap = false,
   ...photo
 }: {
   title: string;
@@ -71,6 +72,8 @@ export function FocusedPhoto({
   triggerClass: string;
   triggerStyle?: CSSProperties;
   openingZoom: number;
+  // Touch taps open the viewer; otherwise touch only pinches in place.
+  opensOnTap?: boolean;
   src: string;
   alt: string;
   width: number;
@@ -323,7 +326,7 @@ export function FocusedPhoto({
         onClick={(e) => {
           // Older browsers synthesize a mouse click after touch. Keyboard
           // and assistive activations have zero detail.
-          if (touched.current && e?.detail !== 0) return;
+          if (!opensOnTap && touched.current && e?.detail !== 0) return;
           setFrame(
             (current) =>
               current ?? centered(photo.width, photo.height, openingZoom),
