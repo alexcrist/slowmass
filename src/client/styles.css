@@ -35,6 +35,7 @@
   --viewer-hover: rgb(255 255 255 / 15%);
   --menu-shadow: rgb(0 0 0 / 8%);
   --brand: #214c3b;
+  --brand-tint: #dfebe4;
   --ink: #171717;
   --muted: #737373;
   --line: #e5e5e5;
@@ -730,23 +731,39 @@ a.notification-person:hover {
 .discover-list .person-link {
   display: flex;
 }
-.follow-status {
+.person-status {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   gap: 4px;
+  height: 28px;
   margin-left: auto;
-  padding: 3px 10px 3px 8px;
+  padding: 0 9px 0 7px;
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--muted);
   font-size: 14px;
+  line-height: 20px;
   white-space: nowrap;
 }
-.follow-status.following {
-  border-color: var(--hover);
+/* Center the capitals, not the line box with its uneven space around them.
+   Browsers without text-box fall back to line centering. */
+.person-status > span {
+  display: block;
+  text-box: trim-both cap alphabetic;
+}
+.person-status.following {
+  padding: 0 10px 0 8px;
+  border: 0;
   background: var(--hover);
   color: var(--ink);
+  font-weight: 600;
+}
+.person-status.new {
+  padding: 0 10px;
+  border: 0;
+  background: var(--brand-tint);
+  color: var(--brand);
   font-weight: 600;
 }
 .people-list .actions {

@@ -12,6 +12,7 @@ type Page = {
   items: {
     handle: string;
     avatar?: string | null;
+    isNew: boolean;
     relationship: Relationship;
   }[];
   next: string | null;
@@ -136,7 +137,10 @@ function Directory({ query }: { query: string }) {
         {people.map((person) => (
           <li key={person.handle}>
             <PersonLink handle={person.handle} avatar={person.avatar}>
-              <FollowStatus relationship={person.relationship} />
+              <PersonStatus
+                isNew={person.isNew}
+                relationship={person.relationship}
+              />
             </PersonLink>
           </li>
         ))}
@@ -155,11 +159,24 @@ function Directory({ query }: { query: string }) {
 }
 
 // A label, not a control: following and requests stay on the profile page.
-function FollowStatus({ relationship }: { relationship: Relationship }) {
+// The server never marks someone new once they are followed or requested.
+function PersonStatus({
+  isNew,
+  relationship,
+}: {
+  isNew: boolean;
+  relationship: Relationship;
+}) {
+  if (isNew)
+    return (
+      <span className="person-status new">
+        <span>New</span>
+      </span>
+    );
   if (relationship === 'none') return null;
   const following = relationship === 'accepted';
   return (
-    <span className={`follow-status${following ? ' following' : ''}`}>
+    <span className={`person-status${following ? ' following' : ''}`}>
       <svg
         width="16"
         height="16"
@@ -180,7 +197,7 @@ function FollowStatus({ relationship }: { relationship: Relationship }) {
           </>
         )}
       </svg>
-      {following ? 'Following' : 'Requested'}
+      <span>{following ? 'Following' : 'Requested'}</span>
     </span>
   );
 }

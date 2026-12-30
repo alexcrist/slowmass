@@ -44,5 +44,6 @@
   "0043_event_looks.sql": "automatic",
   "0044_announcements.sql": "automatic",
   "0045_song_posts.sql": "automatic",
-  "0046_event_activity_likes.sql": "automatic"
+  "0046_event_activity_likes.sql": "automatic",
+  "0047_find_order.sql": "automatic"
 }

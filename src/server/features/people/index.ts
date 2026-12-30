@@ -285,6 +285,10 @@ async function readConnections(
   };
 }
 
+const DAY_MS = 86400000;
+const NEW_PERSON_MS = 30 * DAY_MS;
+const DORMANT_MS = 60 * DAY_MS;
+
 export async function discoverPeople(
   db: D1Database,
   actor: string,
@@ -307,8 +311,6 @@ export async function discoverPeople(
     )
     .run();
   if (!reserved.meta.changes) return null;
-  const phase = after ? Number(after[0]) : 0;
-  const last = after ? after.slice(2) : '';
   // Fuzzy finder semantics: characters may be omitted, but the remaining letters
   // must stay in order. Escape LIKE metacharacters so input is always literal.
   const pattern =
@@ -317,70 +319,127 @@ export async function discoverPeople(
       /[%_\\]/.test(char) ? `\\${char}` : char,
     ).join('%') +
     '%';
+  // Browsing starts with new people; a search keeps one order for everyone.
+  const start = after ? Number(after[0]) : query ? 1 : 0;
+  const position = after.slice(2);
+  const [listedAt, key] =
+    start === 0
+      ? position
+        ? position.split('.')
+        : [String(Number.MAX_SAFE_INTEGER), '']
+      : [null, position || seed];
+  // ?1 viewer, ?2 query, ?3 pattern, ?4 seed, ?5 new since, ?6 last key,
+  // ?7 last listed time (only when starting with new people).
+  // New to this viewer: recently listed, and not followed or requested. Like
+  // the relationship below, follows count only once the viewer has a photo.
+  const isNew = (person: string) =>
+    `(${person}.listed_at>?5 AND NOT EXISTS(SELECT 1 FROM follow WHERE follower_id=?1 AND target_id=${person}.user_id
+      AND EXISTS(SELECT 1 FROM avatar WHERE user_id=?1)))`;
+  // Active people, then dormant ones. Each shuffle starts at the seed and
+  // wraps around, as two key ranges.
+  const phases = [
+    {
+      index: 'profile_newest',
+      sort: '-p.listed_at',
+      where: isNew('p'),
+      range: 'p.listed_at>?5',
+      resume: 'p.listed_at<=?7 AND (p.listed_at<?7 OR p.discovery_key>?6)',
+    },
+    ...['p.dormant=0', 'p.dormant=1'].flatMap((group) =>
+      [
+        // Resuming after the seed needs only the later of the two bounds.
+        { range: 'p.discovery_key>?4', resume: 'p.discovery_key>?6' },
+        {
+          range: 'p.discovery_key<=?4',
+          resume: 'p.discovery_key<=?4 AND p.discovery_key>?6',
+        },
+      ].map(({ range, resume }) => ({
+        index: 'profile_directory',
+        sort: '0',
+        where: `${group} AND (?2!='' OR NOT ${isNew('p')})`,
+        range,
+        resume,
+      })),
+    ),
+  ];
+  const queries = phases.slice(start).map((phase, index) => {
+    // INDEXED BY and CROSS JOIN pin the walk to one ordered index; otherwise
+    // SQLite may scan and sort every member. The shrinking LIMIT stops a phase
+    // from reading anything once the earlier ones have filled the page.
+    const found = Array.from(
+      { length: index },
+      (_, earlier) => `(SELECT COUNT(*) FROM phase${start + earlier})`,
+    ).join('+');
+    return `phase${start + index} AS MATERIALIZED (
+      SELECT p.user_id,p.handle,p.display_name AS displayName,substr(a.object_key,9,12) AS avatar,
+        p.listed_at,p.discovery_key AS key,${start + index} AS phase,${phase.sort} AS sort
+      FROM profile p INDEXED BY ${phase.index} CROSS JOIN avatar a ON a.user_id=p.user_id CROSS JOIN membership m ON m.user_id=p.user_id AND m.status='active'
+      WHERE p.listed_at IS NOT NULL AND ${phase.where} AND ${index > 0 ? phase.range : phase.resume} AND p.user_id!=?1
+      AND (?2='' OR p.handle LIKE ?3 ESCAPE '\\' OR lower(p.display_name) LIKE ?3 ESCAPE '\\')
+      AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=?1 AND target_id=p.user_id) OR (blocker_id=p.user_id AND target_id=?1))
+      ORDER BY ${start + index === 0 ? 'p.listed_at DESC,' : ''}p.discovery_key LIMIT ${found ? `max(0,21-(${found}))` : '21'})`;
+  });
+  const candidates = phases
+    .slice(start)
+    .map((_, index) => `SELECT * FROM phase${start + index}`)
+    .join(' UNION ALL ');
   const rows = await db
     .prepare(
-      `WITH candidates AS (
-    SELECT * FROM (SELECT p.user_id,p.handle,p.display_name AS displayName,substr(a.object_key,9,12) AS avatar,p.discovery_key AS key,
-      0 AS phase
-      FROM profile p JOIN avatar a ON a.user_id=p.user_id JOIN membership m ON m.user_id=p.user_id AND m.status='active'
-      WHERE ?=0 AND p.discovery_key>=? AND p.discovery_key>? AND p.user_id!=?
-      AND (?='' OR p.handle LIKE ? ESCAPE '\\' OR lower(p.display_name) LIKE ? ESCAPE '\\')
-      AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=? AND target_id=p.user_id) OR (blocker_id=p.user_id AND target_id=?))
-      ORDER BY p.discovery_key LIMIT 21)
-    UNION ALL
-    SELECT * FROM (SELECT p.user_id,p.handle,p.display_name AS displayName,substr(a.object_key,9,12) AS avatar,p.discovery_key AS key,
-      1 AS phase
-      FROM profile p JOIN avatar a ON a.user_id=p.user_id JOIN membership m ON m.user_id=p.user_id AND m.status='active'
-      WHERE p.discovery_key<? AND p.discovery_key>? AND p.user_id!=?
-      AND (?='' OR p.handle LIKE ? ESCAPE '\\' OR lower(p.display_name) LIKE ? ESCAPE '\\')
-      AND NOT EXISTS(SELECT 1 FROM block WHERE (blocker_id=? AND target_id=p.user_id) OR (blocker_id=p.user_id AND target_id=?))
-      ORDER BY p.discovery_key LIMIT 21)
-    ), page AS (SELECT * FROM candidates ORDER BY phase,key LIMIT 21)
-    SELECT page.handle,page.displayName,page.avatar,page.key,page.phase,
-      COALESCE(f.status,'none') AS relationship
-    FROM page LEFT JOIN follow f ON f.follower_id=? AND f.target_id=page.user_id
+      `WITH ${queries.join(',')},
+      page AS (SELECT * FROM (${candidates}) ORDER BY phase,sort,key LIMIT 21)
+    SELECT page.handle,page.displayName,page.avatar,page.listed_at AS listedAt,page.key,page.phase,
+      ${isNew('page')} AS isNew,COALESCE(f.status,'none') AS relationship
+    FROM page LEFT JOIN follow f ON f.follower_id=?1 AND f.target_id=page.user_id
       AND EXISTS(SELECT 1 FROM avatar WHERE user_id=f.follower_id)
-    ORDER BY page.phase,page.key`,
+    ORDER BY page.phase,page.sort,page.key`,
     )
     .bind(
-      phase,
-      seed,
-      last,
       actor,
       query,
       pattern,
-      pattern,
-      actor,
-      actor,
       seed,
-      phase === 1 ? last : '',
-      actor,
-      query,
-      pattern,
-      pattern,
-      actor,
-      actor,
-      actor,
+      now - NEW_PERSON_MS,
+      key,
+      ...(start === 0 ? [Number(listedAt)] : []),
     )
     .all<{
       handle: string;
       displayName: string;
       avatar: string;
+      listedAt: number;
       key: string;
       phase: number;
+      isNew: number;
       relationship: 'none' | 'pending' | 'accepted';
     }>();
   const items = rows.results.slice(0, 20);
   const tail = items.at(-1);
   return {
-    items: items.map(({ handle, displayName, avatar, relationship }) => ({
-      handle,
-      displayName,
-      avatar,
-      relationship,
-    })),
-    next: rows.results.length > 20 && tail ? `${tail.phase}:${tail.key}` : null,
+    items: items.map(
+      ({ handle, displayName, avatar, isNew, relationship }) => ({
+        handle,
+        displayName,
+        avatar,
+        isNew: isNew === 1,
+        relationship,
+      }),
+    ),
+    next:
+      rows.results.length > 20 && tail
+        ? `${tail.phase}:${tail.phase === 0 ? `${tail.listedAt}.` : ''}${tail.key}`
+        : null,
   };
+}
+
+// Moves people who stopped opening the app to the end of Find. Opening it
+// again clears the flag through migration 0047's session triggers.
+export async function markDormantPeople(db: D1Database) {
+  await db
+    .prepare(
+      'UPDATE profile SET dormant=1 WHERE user_id IN(SELECT user_id FROM profile WHERE dormant=0 AND last_opened_at<? LIMIT 500)',
+    )
+    .bind(Date.now() - DORMANT_MS)
+    .run();
 }
 
 export async function changeRelationshipByHandle(

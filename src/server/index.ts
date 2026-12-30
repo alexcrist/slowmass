@@ -23,6 +23,7 @@ import {
   dispatchEmailNotifications,
 } from './features/notifications';
 import { people } from './features/people/router';
+import { markDormantPeople } from './features/people';
 import { push, deliverAfterMutation } from './features/push/router';
 import { dispatchPush } from './features/push';
 import { deviceSetup } from './features/device-setup/router';
@@ -145,6 +146,7 @@ export default {
     await cleanupAuth(env.DB);
     await cleanupEmailBudgets(env.DB);
     await cleanupPostAlerts(env.DB);
+    await markDormantPeople(env.DB);
     await refreshSongs(env);
   },
 };

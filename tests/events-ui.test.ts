@@ -799,8 +799,10 @@ it('lets event-only members browse, scroll, search, and open profiles from Find'
 
   expect(
     list()
-      .findAll((node) => String(node.props.className).startsWith('follow-'))
-      .map((node) => node.children.at(-1)),
+      .findAll((node) =>
+        String(node.props.className).startsWith('person-status'),
+      )
+      .map((node) => (node.children.at(-1) as typeof node).children[0]),
   ).toEqual(['Following', 'Requested']);
   // The last page has no cursor, so nothing watches for more.
   expect(observers).toHaveLength(1);

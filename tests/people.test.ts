@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, afterAll, expect, it } from 'vitest';
 import { reservePhoto } from '../src/server/photos/storage';
 import { cleanupAvatars } from '../src/server/features/avatars/cleanup';
+import { discoverPeople } from '../src/server/features/people';
 import { testRuntime, seedProfilePhotos } from './support/runtime';
 let runtime: Awaited<ReturnType<typeof testRuntime>>;
 beforeAll(async () => {
@@ -133,6 +134,7 @@ it('keeps event-only discovery and profile reads private, filtered, and rate lim
     {
       handle: 'alice',
       displayName: 'alice',
+      isNew: true,
       relationship: 'none',
       avatar: expect.any(String),
     },
@@ -822,6 +824,230 @@ it('shows the viewer’s current follow state in discovery', async () => {
   expect((await action('alice', 'bob', 'cancel')).status).toBe(200);
   expect((await action('alice', 'carol', 'unfollow')).status).toBe(200);
   expect(await states('alice')).toEqual({ bob: 'none', carol: 'none' });
+});
+type Found = {
+  items: { handle: string; isNew: boolean; relationship: string }[];
+  next: string | null;
+};
+const DAY = 86400000;
+async function find(actor: string, query = '', seed = '7'.repeat(32)) {
+  const items: Found['items'] = [];
+  const nexts: string[] = [];
+  for (let after = ''; ;) {
+    const response = await runtime.request(
+      actor,
+      `/api/people/discover?seed=${seed}&q=${query}&after=${after}`,
+    );
+    expect(response.status).toBe(200);
+    const page = (await response.json()) as Found;
+    items.push(...page.items);
+    if (!page.next) return { items, nexts };
+    nexts.push((after = page.next));
+  }
+}
+const setPeople = (values: string, where = '1=1') =>
+  runtime.db.prepare(`UPDATE profile SET ${values} WHERE ${where}`).run();
+async function addPeople(count: number) {
+  const ids = Array.from(
+    { length: count },
+    (_, i) => `person${String(i).padStart(4, '0')}`,
+  );
+  const now = Date.now();
+  for (let i = 0; i < ids.length; i += 100) {
+    const list = JSON.stringify(ids.slice(i, i + 100));
+    const each = (sql: string) =>
+      runtime.db.prepare(`${sql} FROM json_each(?)`).bind(list);
+    await runtime.db.batch([
+      each(
+        `INSERT OR IGNORE INTO user(id,name,email,emailVerified,createdAt,updatedAt) SELECT value,value,value||'@example.com',1,${now},${now}`,
+      ),
+      each(
+        `INSERT OR IGNORE INTO invitation(id,inviter_id,recipient_email,created_at,expires_at) SELECT value,'alice',value||'@example.com',${now},${now + DAY}`,
+      ),
+      runtime.db
+        .prepare(
+          `INSERT INTO membership(user_id,invited_by,invitation_id,joined_at) SELECT value,'alice',value,${now} FROM json_each(?) WHERE value NOT IN(SELECT user_id FROM membership)`,
+        )
+        .bind(list),
+      each(
+        `INSERT INTO profile(user_id,handle,display_name,created_at) SELECT value,value,value,${now}`,
+      ),
+    ]);
+  }
+  await seedProfilePhotos(runtime.db);
+  await runtime.db.prepare('DELETE FROM follow').run();
+}
+it('lists new people first, then active, then dormant, across pages', async () => {
+  await addPeople(75);
+  await setPeople(`listed_at=${Date.now() - 31 * DAY}`);
+  // 25 new people share listing times, so ties also cross a page boundary.
+  await setPeople(
+    `listed_at=${Date.now()}-(CAST(substr(handle,7) AS INTEGER)/10)*${DAY}`,
+    "handle<'person0025' AND handle LIKE 'person%'",
+  );
+  await setPeople('dormant=1', "handle>='person0050'");
+  const { items, nexts } = await find('alice');
+  const handles = items.map((person) => person.handle);
+  expect(new Set(handles).size).toBe(77);
+  expect(handles).toHaveLength(77);
+  expect(items.map((person) => person.isNew)).toEqual(
+    handles.map((_, i) => i < 25),
+  );
+  const groups = handles.slice(0, 25).map((handle) => handle.slice(6, 9));
+  expect(groups).toEqual([...groups].sort());
+  expect(handles.slice(52).every((handle) => handle >= 'person0050')).toBe(
+    true,
+  );
+  expect(nexts[0]).toMatch(/^0:\d+\.[a-f0-9]{32}$/);
+  // The shuffle still depends on the seed, and only the shuffle does.
+  const other = (await find('alice', '', 'c'.repeat(32))).items.map(
+    (person) => person.handle,
+  );
+  expect(other.slice(0, 25)).toEqual(handles.slice(0, 25));
+  expect(other.slice(25)).not.toEqual(handles.slice(25));
+  expect([...other].sort()).toEqual([...handles].sort());
+  expect(
+    (
+      await runtime.request(
+        'alice',
+        `/api/people/discover?seed=${'7'.repeat(32)}&after=5:${'0'.repeat(32)}`,
+      )
+    ).status,
+  ).toBe(400);
+});
+it('reads a bounded number of rows per Find page, however deep the scroll', async () => {
+  await addPeople(600);
+  await setPeople(`listed_at=${Date.now() - 31 * DAY}`);
+  await setPeople(`listed_at=${Date.now()}`, "handle<'person0030'");
+  await setPeople('dormant=1', "handle>='person0400'");
+  const reads: number[] = [];
+  const db = {
+    prepare: (sql: string) => ({
+      bind: (...values: unknown[]) => {
+        const statement = runtime.db.prepare(sql).bind(...values);
+        return {
+          run: () => statement.run(),
+          all: async () => {
+            const result = await statement.all();
+            reads.push(result.meta.rows_read);
+            return result;
+          },
+        };
+      },
+    }),
+  } as unknown as D1Database;
+  let after = '';
+  for (let page = 0; page < 30; page++) {
+    const { next } = (await discoverPeople(
+      db,
+      'alice',
+      '',
+      '7'.repeat(32),
+      after,
+    ))!;
+    if (!next) break;
+    after = next;
+  }
+  expect(after).toMatch(/^[34]:/);
+  // About 200 each when measured; a plan that scans members reads over 600.
+  expect(Math.max(...reads)).toBeLessThan(400);
+});
+it('stops marking someone new to a viewer who requested or follows them', async () => {
+  await setPeople(`listed_at=${Date.now() - DAY}`, "handle='bob'");
+  await setPeople(`listed_at=${Date.now() - 31 * DAY}`, "handle!='bob'");
+  const seen = async (actor: string) =>
+    (await find(actor)).items.map(
+      (person) => `${person.handle}:${person.isNew}:${person.relationship}`,
+    );
+  expect((await seen('alice'))[0]).toBe('bob:true:none');
+  await action('alice', 'bob', 'request');
+  expect((await seen('alice')).sort()).toEqual([
+    'bob:false:pending',
+    'carol:false:none',
+  ]);
+  await action('bob', 'alice', 'accept');
+  expect(await seen('alice')).toContain('bob:false:accepted');
+  // Newness belongs to the viewer, and returns when the follow ends.
+  expect((await seen('carol'))[0]).toBe('bob:true:none');
+  await action('alice', 'bob', 'unfollow');
+  expect((await seen('alice'))[0]).toBe('bob:true:none');
+  await action('bob', 'alice', 'block');
+  expect(await seen('alice')).toEqual(['carol:false:none']);
+});
+it('keeps search in shuffle order while marking new people, dormant last', async () => {
+  await addPeople(30);
+  await setPeople(`listed_at=${Date.now() - 31 * DAY}`);
+  await setPeople(`listed_at=${Date.now()}`, "handle='person0007'");
+  await setPeople('dormant=1', "handle='person0003'");
+  const { items } = await find('alice', 'person');
+  expect(items).toHaveLength(30);
+  expect(items.at(-1)?.handle).toBe('person0003');
+  expect(items.filter((person) => person.isNew).map((p) => p.handle)).toEqual([
+    'person0007',
+  ]);
+  await setPeople(`listed_at=${Date.now() - 31 * DAY}`);
+  expect(
+    (await find('alice', 'person')).items.map((person) => person.handle),
+  ).toEqual(items.map((person) => person.handle));
+});
+it('records first photos and app opens, and marks people dormant after sixty days', async () => {
+  const state = (id: string) =>
+    runtime.db
+      .prepare(
+        'SELECT listed_at AS listed,last_opened_at AS opened,dormant FROM profile WHERE user_id=?',
+      )
+      .bind(id)
+      .first<{ listed: number | null; opened: number; dormant: number }>();
+  await runtime.request('david', '/api/people/self', 'PUT', {
+    displayName: 'David',
+  });
+  const unfinished = await state('david');
+  expect(unfinished?.listed).toBeNull();
+  expect(unfinished?.opened).toBeGreaterThan(Date.now() - 60000);
+  await seedProfilePhotos(runtime.db);
+  expect((await state('david'))?.listed).toBeGreaterThan(Date.now() - 60000);
+  // Replacing a photo keeps the first listing time.
+  await setPeople('listed_at=5', "handle='bob'");
+  await runtime.db
+    .prepare(
+      "INSERT INTO avatar(user_id,object_key,width,height) VALUES('bob','replacement',1,1) ON CONFLICT(user_id) DO UPDATE SET object_key=excluded.object_key",
+    )
+    .run();
+  expect((await state('bob'))?.listed).toBe(5);
+
+  await setPeople(`last_opened_at=${Date.now() - 61 * DAY}`, "handle='bob'");
+  await setPeople(`last_opened_at=${Date.now() - 59 * DAY}`, "handle='carol'");
+  const cleanup = async () =>
+    expect(
+      (
+        await (
+          await runtime.worker.getWorker()
+        ).scheduled({ cron: '*/15 * * * *' })
+      ).outcome,
+    ).toBe('ok');
+  await cleanup();
+  expect((await state('bob'))?.dormant).toBe(1);
+  expect((await state('carol'))?.dormant).toBe(0);
+  // Opening the app renews a session older than a day, which revives them.
+  const saved = await runtime.db
+    .prepare("SELECT expiresAt,updatedAt FROM session WHERE id='bob'")
+    .first<{ expiresAt: string; updatedAt: string }>();
+  await runtime.db
+    .prepare("UPDATE session SET expiresAt=? WHERE id='bob'")
+    .bind(new Date(Date.now() + 10 * DAY).toISOString())
+    .run();
+  await runtime.request('bob', '/api/people/alice');
+  expect((await state('bob'))?.dormant).toBe(1);
+  expect((await runtime.request('bob', '/api/bootstrap')).status).toBe(200);
+  const revived = await state('bob');
+  expect(revived?.dormant).toBe(0);
+  expect(revived?.opened).toBeGreaterThan(Date.now() - 60000);
+  await cleanup();
+  expect((await state('bob'))?.dormant).toBe(0);
+  await runtime.db
+    .prepare("UPDATE session SET expiresAt=? WHERE id='bob'")
+    .bind(saved!.expiresAt)
+    .run();
 });
 it('preserves shuffled discovery order across pages without duplicate people and limits searches', async () => {
   for (let i = 0; i < 24; i++) {

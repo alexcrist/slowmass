@@ -12,7 +12,7 @@ The app name is always styled `slowmass` in lowercase, including browser titles,
 - Ink `#171717`: wordmark, body text, navigation, and interaction icons.
 - Gray `#737373`: secondary text; light gray `#e5e5e5`: boundaries.
 - Neutral `#f5f5f5`: navigation hover/active state and photo loading surfaces.
-- Douglas Fir `#214c3b`: primary action buttons only, with white labels.
+- Douglas Fir `#214c3b`: primary action buttons only, with white labels. The owner-approved exception is Find’s New label: Douglas Fir text on the pale tint `#dfebe4`.
 - Scrollbars: a thin rounded thumb on a transparent track, light gray `#d4d4d4` by default and the event theme's control-line color on themed event pages.
 
 Both fonts are served locally from `public/fonts`, with their SIL Open Font Licenses included. No third-party font or image requests. The reusable wordmark is also available at `/slowmass-wordmark.svg` as standalone vector outlines.
@@ -45,7 +45,7 @@ The static document shows “Starting Slowmass…” with an independent reload 
 
 Verification uses static checks and API/integration tests only. Browser testing, screenshot inspection, and visual regression testing are prohibited by the user.
 
-Find rows link the whole row to the profile. People you follow or have requested show a 14px status label at the row's right edge: Following in semibold ink with a check on a light gray pill, Requested in muted text with a clock inside a gray outline. The label is part of the link, not a button.
+Find rows link the whole row to the profile. A row shows at most one 14px status label, a 28px-tall pill at its right edge: Following in semibold ink with a check on light gray, Requested in muted text with a clock inside a gray outline, or New in semibold Douglas Fir on pale green without a border or icon. Icons and text are centered vertically on the capital letters (`text-box`), not the line box; browsers without it fall back to line centering. The label is part of the link, not a button.
 
 Post likes and comments form a compact left-aligned row, with 24px icons, 14px semibold counts, a 7.2px icon-to-count gap and 19.2px between groups. Groups flow with their contents instead of occupying fixed columns. Keep icons left aligned inside their controls, including when counts are absent; keep the separate like-count target at least 24px wide and all controls at least 44px tall.
 

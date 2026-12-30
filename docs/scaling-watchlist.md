@@ -12,6 +12,18 @@ Recorded December 21, 2026, when song posts were built.
 
 **Fix.** Cache search results briefly in the Workers cache, then raise the refresh batch or spread it.
 
+## Find search
+
+Recorded December 30, 2026, when Find began listing new people first.
+
+**Cause.** Fuzzy matching can't use an index, so a search reads members in shuffle order until it fills a page. A search with few or no matches reads every listed member. Browsing is bounded, with one exception: new people the viewer already follows or has requested are read and skipped on the first page.
+
+**Cost.** Measured locally, a search without matches read about one row per member (2,018 at 2,000 members), against about 200 for a browse page. Skipping 300 followed new people made one first page read about 1,100. Each typing pause can search, up to 30 a minute per member.
+
+**Signal.** Listed members pass 5,000, or `/api/people/discover` becomes a leading source of D1 rows read.
+
+**Fix.** For search, add an FTS5 trigram index and accept substring rather than skipped-letter matching. For browsing, shorten the 30-day window if hundreds of people join each month.
+
 ## Hidden unread notifications
 
 Recorded October 24, 2026, from the notification audit.

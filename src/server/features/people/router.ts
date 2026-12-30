@@ -87,7 +87,7 @@ people.get('/discover', async (c) => {
   if (
     (query && (query.length < 3 || query.length > 60)) ||
     !/^[a-f0-9]{32}$/.test(seed) ||
-    (after && !/^[01]:[a-f0-9]{32}$/.test(after))
+    (after && !/^(0:\d{1,15}\.|[1-4]:)[a-f0-9]{32}$/.test(after))
   )
     return c.json(
       { error: 'Enter at least 3 characters, or clear the search to browse.' },

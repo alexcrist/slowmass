@@ -3399,6 +3399,34 @@ it.each([
   },
 );
 
+it('shows at most one status for each person in Find', async () => {
+  await mount(createElement(Discover));
+  await reply(pending('/api/people/discover?'), {
+    items: [
+      { handle: 'ana', isNew: true, relationship: 'none' },
+      { handle: 'ben', isNew: false, relationship: 'pending' },
+      { handle: 'cy', isNew: false, relationship: 'accepted' },
+      { handle: 'dee', isNew: false, relationship: 'none' },
+    ],
+    next: null,
+  });
+  const rows = renderer.root
+    .findAllByType('li')
+    .map((row) =>
+      row
+        .findAll((node) => typeof node.type === 'string')
+        .flatMap((node) =>
+          node.children.filter((child) => typeof child === 'string'),
+        ),
+    );
+  expect(rows).toEqual([
+    ['ana', 'New'],
+    ['ben', 'Requested'],
+    ['cy', 'Following'],
+    ['dee'],
+  ]);
+});
+
 it('rebuilds Find from fresh reads with its previous shuffle and loaded depth', async () => {
   let intersect: (entries: { isIntersecting: boolean }[]) => void = () => {};
   vi.stubGlobal(
