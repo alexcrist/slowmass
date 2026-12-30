@@ -6,26 +6,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('covers exactly the visible part of the screen', () => {
-  expect(frameGeometry({ offsetTop: 0, height: 844, scale: 1 })).toEqual({
-    top: 0,
-    height: 844,
-  });
-  // iOS 26 leaving the offset stuck after the keyboard closes or after the
-  // app opens from the background: the frame moves with what is shown.
-  expect(frameGeometry({ offsetTop: 304, height: 844, scale: 1 })).toEqual({
-    top: 304,
-    height: 844,
-  });
+it('leaves the height to the stylesheet unless something is being typed', () => {
+  // A short reading without a keyboard is wrong, whatever caused it.
+  expect(frameGeometry({ offsetTop: 0, height: 420, scale: 1 }, false)).toEqual(
+    { top: 0, height: null },
+  );
   // An open keyboard: the frame ends at its top edge.
-  expect(frameGeometry({ offsetTop: 0, height: 508.4, scale: 1 })).toEqual({
-    top: 0,
-    height: 508,
-  });
+  expect(
+    frameGeometry({ offsetTop: 0, height: 508.4, scale: 1 }, true),
+  ).toEqual({ top: 0, height: 508 });
+});
+
+it('moves with a viewport offset', () => {
+  expect(
+    frameGeometry({ offsetTop: 304, height: 844, scale: 1 }, false),
+  ).toEqual({ top: 304, height: null });
 });
 
 it('keeps the layout size while pinch-zoomed', () => {
-  expect(frameGeometry({ offsetTop: 120, height: 400, scale: 2 })).toBeNull();
+  expect(
+    frameGeometry({ offsetTop: 120, height: 400, scale: 2 }, true),
+  ).toBeNull();
 });
 
 function fakeScreen() {
@@ -77,7 +78,7 @@ it('follows the visual viewport, including after a return from the background', 
   const { viewport, documentEvents, frame, properties, settle } = fakeScreen();
   const stop = followVisibleViewport(frame);
   expect(properties.get('--frame-top')).toBe('0px');
-  expect(properties.get('--frame-height')).toBe('844px');
+  expect(properties.has('--frame-height')).toBe(false);
   // No resize reaches the page while it is suspended; the return re-reads.
   viewport.offsetTop = 304;
   documentEvents.dispatchEvent(new Event('visibilitychange'));
@@ -91,23 +92,46 @@ it('follows the visual viewport, including after a return from the background', 
   expect(properties.size).toBe(0);
 });
 
-it('reads the viewport again once iOS settles after a return', () => {
+it('recovers from wrong readings at launch without any event', () => {
   vi.useFakeTimers();
-  const { viewport, documentEvents, frame, properties, settle } = fakeScreen();
+  const { viewport, frame, properties, settle } = fakeScreen();
+  viewport.offsetTop = 304;
+  viewport.height = 420;
   const stop = followVisibleViewport(frame);
-  viewport.offsetTop = 20;
-  documentEvents.dispatchEvent(new Event('visibilitychange'));
-  settle();
-  expect(properties.get('--frame-top')).toBe('20px');
-  // iOS corrects the offset without an event.
+  expect(properties.get('--frame-top')).toBe('304px');
+  expect(properties.has('--frame-height')).toBe(false);
   viewport.offsetTop = 0;
-  vi.advanceTimersByTime(500);
+  viewport.height = 844;
+  vi.advanceTimersByTime(1000);
   settle();
   expect(properties.get('--frame-top')).toBe('0px');
-  // Unmounting cancels a reading still to come.
-  documentEvents.dispatchEvent(new Event('visibilitychange'));
   stop();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('gives the full height back when typing ends without an event', () => {
+  vi.useFakeTimers();
+  const { viewport, page, field, frame, properties, settle } = fakeScreen();
+  followVisibleViewport(frame);
+  page.activeElement = field;
+  viewport.height = 508;
+  viewport.dispatchEvent(new Event('resize'));
+  settle();
+  expect(properties.get('--frame-height')).toBe('508px');
+  page.activeElement = null;
+  vi.advanceTimersByTime(1000);
+  settle();
+  expect(properties.has('--frame-height')).toBe(false);
+});
+
+it('does not scroll back to a focused field on a repeated reading', () => {
+  vi.useFakeTimers();
+  const { page, field, frame, settle } = fakeScreen();
+  followVisibleViewport(frame);
+  page.activeElement = field;
+  vi.advanceTimersByTime(3000);
+  settle();
+  expect(field.scrollIntoView).not.toHaveBeenCalled();
 });
 
 it('keeps the focused field visible when the keyboard shrinks the frame', () => {

@@ -1,13 +1,14 @@
 // The app frame: the one place that decides where the app sits on screen.
 //
 // The document never scrolls. The frame (`main.welcome`) is fixed to the
-// part of the layout the visual viewport shows, and its page scroller
-// (`[data-page-scroller]`) scrolls the content; the phone navigation sits
-// below the scroller in normal flow. Because nothing scrolls the document,
-// any visual-viewport offset is iOS's own (an open keyboard, or iOS 26
-// leaving the offset stuck after the keyboard closes or after the app opens
-// from the background), so following it is always correct: there are no
-// heuristics to tune and nothing else positions itself against the viewport.
+// screen and its page scroller (`[data-page-scroller]`) scrolls the content;
+// the phone navigation sits below the scroller in normal flow. The stylesheet
+// sets the frame's height, except while typing, when the frame ends at the
+// keyboard. Nothing else positions itself against the viewport.
+//
+// On iPhones the navigation has been seen halfway up the screen just from
+// opening the app, with no keyboard involved. The cause is unconfirmed; see
+// the README before building on any explanation.
 //
 // Everything that reads or moves the page's scroll position goes through
 // this module.
@@ -68,71 +69,68 @@ function textField(element: Element | null): element is HTMLElement {
   );
 }
 
-export function frameGeometry(viewport: {
-  offsetTop: number;
-  height: number;
-  scale: number;
-}) {
+// Where the frame goes, or null for the stylesheet's position. A null height
+// is the stylesheet's height.
+export function frameGeometry(
+  viewport: { offsetTop: number; height: number; scale: number },
+  typing: boolean,
+) {
   // A pinch zoom pans the visual viewport over the page; the frame keeps
   // the layout viewport's size rather than shrinking to the zoomed area.
   if (Math.abs(viewport.scale - 1) > 0.01) return null;
   return {
     top: Math.max(0, Math.round(viewport.offsetTop)),
-    height: Math.round(viewport.height),
+    // Only a keyboard makes the visible part shorter than the screen, so
+    // without a focused text field a reported height is never needed, and a
+    // wrong one must not be able to shrink the app.
+    height: typing ? Math.round(viewport.height) : null,
   };
 }
 
-// How long iOS may still be moving the viewport after the app returns.
-const RETURN_SETTLE_MS = 500;
+// How often to read the viewport again. A wrong reading that iOS corrects
+// without an event lasts at most this long.
+const REREAD_MS = 1000;
 
 // Keeps the frame on the visible part of the screen. Returns the cleanup.
 export function followVisibleViewport(frame: HTMLElement) {
   const viewport = window.visualViewport;
   if (!viewport) return () => {};
   let pending = 0;
-  let settling: ReturnType<typeof setTimeout> | undefined;
+  let lastHeight = viewport.height;
   function apply() {
     pending = 0;
     if (!viewport) return;
-    const geometry = frameGeometry(viewport);
-    if (!geometry) {
-      frame.style.removeProperty('--frame-top');
-      frame.style.removeProperty('--frame-height');
-      return;
-    }
-    const height = `${geometry.height}px`;
-    const resized = frame.style.getPropertyValue('--frame-height') !== height;
-    frame.style.setProperty('--frame-top', `${geometry.top}px`);
-    frame.style.setProperty('--frame-height', height);
+    const focused = document.activeElement;
+    const typing = textField(focused);
+    const geometry = frameGeometry(viewport, typing);
+    const resized = viewport.height !== lastHeight;
+    lastHeight = viewport.height;
+    if (geometry) frame.style.setProperty('--frame-top', `${geometry.top}px`);
+    else frame.style.removeProperty('--frame-top');
+    if (geometry && geometry.height !== null)
+      frame.style.setProperty('--frame-height', `${geometry.height}px`);
+    else frame.style.removeProperty('--frame-height');
     // The keyboard shrinks the frame; keep the field being typed in visible
     // inside the scroller that now ends at the keyboard.
-    const focused = document.activeElement;
-    if (resized && textField(focused) && frame.contains(focused))
+    if (geometry && resized && typing && frame.contains(focused))
       focused.scrollIntoView({ block: 'nearest' });
   }
   function schedule() {
     if (!pending) pending = requestAnimationFrame(apply);
   }
-  // Returning from the background (opening a notification, the app
-  // switcher) can change the viewport without an event the page sees. The
-  // first reading may be one iOS is about to correct, so read again after.
-  function returned() {
-    schedule();
-    clearTimeout(settling);
-    settling = setTimeout(schedule, RETURN_SETTLE_MS);
-  }
   apply();
   viewport.addEventListener('resize', schedule);
   viewport.addEventListener('scroll', schedule);
-  document.addEventListener('visibilitychange', returned);
-  window.addEventListener('pageshow', returned);
+  document.addEventListener('visibilitychange', schedule);
+  window.addEventListener('pageshow', schedule);
+  const rereading = setInterval(schedule, REREAD_MS);
   return () => {
     cancelAnimationFrame(pending);
-    clearTimeout(settling);
+    clearInterval(rereading);
     viewport.removeEventListener('resize', schedule);
     viewport.removeEventListener('scroll', schedule);
-    document.removeEventListener('visibilitychange', returned);
-    window.removeEventListener('pageshow', returned);
+    document.removeEventListener('visibilitychange', schedule);
+    window.removeEventListener('pageshow', schedule);
     frame.style.removeProperty('--frame-top');
     frame.style.removeProperty('--frame-height');
   };

@@ -76,10 +76,9 @@ body {
   margin: 0;
 }
 /* The app frame (see ui/page-frame.ts): the document never scrolls. The
-   frame follows the visible part of the screen, its page scroller scrolls
-   the content, and the phone navigation sits below the scroller in normal
-   flow, so nothing is positioned against the bottom of a viewport that iOS
-   can leave misplaced. */
+   frame fills the screen (ending at the keyboard while typing), its page
+   scroller scrolls the content, and the phone navigation sits below the
+   scroller in normal flow. */
 html {
   overscroll-behavior: none;
 }
