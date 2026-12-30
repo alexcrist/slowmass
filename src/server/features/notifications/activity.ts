@@ -193,6 +193,16 @@ function kindFilter(kinds: ActivityKinds, posts = false) {
   ];
   return `e.kind NOT IN (${hidden.join(',')})${kinds.eventLikes ? '' : ` AND NOT ${likesEvent}`}`;
 }
+// The latest version issued to anyone, or null when Activity has nothing
+// unread. Versions only increase, so this bounds what exists now without
+// scanning every unread item.
+const unreadThrough = (kinds: ActivityKinds) => `CASE WHEN EXISTS(SELECT 1
+    FROM activity_read_state r JOIN activity_source e USING(recipient_id,event_key,actor_id)
+    WHERE r.recipient_id=? AND r.is_read=0 AND ${kindFilter(kinds)} AND ${visibleSource})
+    THEN (SELECT MAX(revision) FROM activity_read_state) END`;
+// The newest page also reports `readThrough`, taken in the same statement as
+// its items, so opening Activity can read everything up to what it shows and
+// nothing that arrives later.
 export async function notificationPage(
   db: D1Database,
   actor: string,
@@ -200,6 +210,7 @@ export async function notificationPage(
   filter: 'all' | 'requests' = 'all',
   kinds = allKinds,
 ) {
+  const newest = !cursor && filter === 'all';
   const rows = await db
     .prepare(
       `WITH chosen AS MATERIALIZED (
@@ -233,11 +244,17 @@ export async function notificationPage(
       USING(recipient_id,event_key,actor_id)
       WHERE n.recipient_id=e.recipient_id AND n.event_key=e.event_key AND ${visibleActor('n')}) AS version,
     EXISTS(SELECT 1 FROM activity_read_state r JOIN activity_source n USING(recipient_id,event_key,actor_id)
-      WHERE r.recipient_id=e.recipient_id AND r.event_key=e.event_key AND r.is_read=0 AND ${visibleActor('n')}) AS unread
+      WHERE r.recipient_id=e.recipient_id AND r.event_key=e.event_key AND r.is_read=0 AND ${visibleActor('n')}) AS unread,
+    ${newest ? unreadThrough(kinds) : 'NULL'} AS readThrough
     FROM chosen e
     ORDER BY e.created_at DESC,e.event_key DESC`,
     )
-    .bind(actor, cursor?.time ?? Number.MAX_SAFE_INTEGER, cursor?.key ?? '')
+    .bind(
+      actor,
+      cursor?.time ?? Number.MAX_SAFE_INTEGER,
+      cursor?.key ?? '',
+      ...(newest ? [actor] : []),
+    )
     .all<
       Omit<
         Notification,
@@ -248,15 +265,29 @@ export async function notificationPage(
         canFollowBack: number;
         more: number;
         hosting: number;
+        readThrough: number | null;
       }
     >();
-  const items = rows.results.slice(0, 20).map((item) => ({
-      ...item,
-      song: Boolean(item.song),
-      unread: Boolean(item.unread),
-      canFollowBack: Boolean(item.canFollowBack),
-      more: Boolean(item.more),
-      hosting: Boolean(item.hosting),
+  const items = rows.results.slice(0, 20).map((row) => ({
+      key: row.key,
+      kind: row.kind,
+      postId: row.postId,
+      song: Boolean(row.song),
+      eventId: row.eventId,
+      eventTitle: row.eventTitle,
+      response: row.response,
+      messageKind: row.messageKind,
+      hosting: Boolean(row.hosting),
+      handle: row.handle,
+      avatar: row.avatar,
+      displayName: row.displayName,
+      body: row.body,
+      count: row.count,
+      createdAt: row.createdAt,
+      canFollowBack: Boolean(row.canFollowBack),
+      more: Boolean(row.more),
+      version: row.version,
+      unread: Boolean(row.unread),
     })),
     last = items.at(-1);
   return {
@@ -265,6 +296,7 @@ export async function notificationPage(
       rows.results.length > 20 && last
         ? btoa(JSON.stringify({ time: last.createdAt, key: last.key }))
         : null,
+    readThrough: rows.results[0]?.readThrough ?? null,
   };
 }
 
@@ -348,6 +380,28 @@ export async function markRead(
   `,
     )
     .bind(JSON.stringify(items), actor, actor)
+    .run();
+}
+
+// Opening Activity reads everything it lists, loaded or not, up to the version
+// its newest page reported. Later arrivals, hidden sources and post alerts,
+// which Activity never shows, stay unread. The named index holds only unread
+// receipts; otherwise SQLite walks the member's whole history by version.
+export async function markReadThrough(
+  db: D1Database,
+  actor: string,
+  version: number,
+) {
+  await db
+    .prepare(
+      `UPDATE activity_read_state SET is_read=1 WHERE revision IN (
+    SELECT r.revision FROM activity_read_state r INDEXED BY activity_unread
+    CROSS JOIN activity_source e USING(recipient_id,event_key,actor_id)
+    WHERE r.recipient_id=? AND r.is_read=0 AND r.revision<=?
+      AND ${kindFilter(allKinds)} AND ${visibleSource}
+  )`,
+    )
+    .bind(actor, version)
     .run();
 }
 

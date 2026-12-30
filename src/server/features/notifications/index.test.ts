@@ -2,7 +2,12 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { unstable_splitSqlQuery } from 'wrangler';
 import { testRuntime } from '../../../../tests/support/runtime';
-import { markRead, notificationPage, unreadCount } from './index';
+import {
+  markRead,
+  markReadThrough,
+  notificationPage,
+  unreadCount,
+} from './index';
 import {
   emptyMetrics,
   measuredDatabase,
@@ -43,6 +48,7 @@ it('measures Activity database work for a fixed page size as history grows', asy
     pageRowsRead: number;
     acknowledgementRowsRead: number;
     countRowsRead: number;
+    openedRowsRead: number;
   }[] = [];
   for (const size of [30, 3000]) {
     await runtime.db.batch([
@@ -86,15 +92,23 @@ it('measures Activity database work for a fixed page size as history grows', asy
     expect(
       await requestMetrics.run(countMetrics, () => unreadCount(db, 'alice')),
     ).toBe(1);
+    const latest = await notificationPage(db, 'alice', null);
+    const openedMetrics = emptyMetrics();
+    await requestMetrics.run(openedMetrics, () =>
+      markReadThrough(db, 'alice', latest.readThrough!),
+    );
+    expect(await unreadCount(db, 'alice')).toBe(0);
     measurements.push({
       historyPosts: size,
       itemsReturned: page.items.length,
       pageRowsRead: pageMetrics.rowsRead,
       acknowledgementRowsRead: receiptMetrics.rowsRead,
       countRowsRead: countMetrics.rowsRead,
+      openedRowsRead: openedMetrics.rowsRead,
     });
   }
   for (const metrics of measurements) {
+    expect(metrics.openedRowsRead).toBeLessThan(50);
     expect(metrics.pageRowsRead).toBeLessThan(600);
     expect(metrics.acknowledgementRowsRead).toBeLessThan(1200);
     expect(metrics.countRowsRead).toBeLessThan(50);
@@ -118,6 +132,80 @@ async function photo(id: string) {
     .bind(id, `posts/${id}`)
     .run();
 }
+it('reads all of Activity through the version its newest page reported', async () => {
+  const db = runtime.db as unknown as D1Database;
+  const comment = (id: string, at: number) =>
+    db
+      .prepare(
+        "INSERT INTO comment(id,post_id,user_id,body,created_at) VALUES(?,'opened','bob','Hi',?)",
+      )
+      .bind(id, at)
+      .run();
+  await photo('opened');
+  expect((await notificationPage(db, 'alice', null)).readThrough).toBeNull();
+  for (let n = 0; n < 25; n++) await comment(`opened-${n}`, 1000 + n);
+  await db.prepare("INSERT INTO post_like VALUES('opened','carol',1)").run();
+  await db
+    .prepare("INSERT INTO follow VALUES('carol','alice','pending',1)")
+    .run();
+  // A new-photo alert is never listed, so opening Activity can't read it.
+  await db
+    .prepare(
+      `INSERT INTO post(id,user_id,caption,alt_text,created_at,published_at,state,object_key,width,height)
+      VALUES('bobs','bob','','',1,1,'published','posts/bobs',1,1)`,
+    )
+    .run();
+  await db
+    .prepare("INSERT INTO follow VALUES('alice','bob','accepted',1)")
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO activity_source(recipient_id,event_key,actor_id,kind,post_id,created_at) VALUES('alice','post:bobs','bob','post','bobs',1)",
+    )
+    .run();
+  const page = await notificationPage(db, 'alice', null);
+  // The like and request sit below the first page but have newer versions.
+  expect(page.items).toHaveLength(20);
+  expect(page.items.every((item) => item.kind === 'comment')).toBe(true);
+  expect(page.readThrough).toBeGreaterThan(
+    Math.max(...page.items.map((item) => item.version)),
+  );
+  const older = await notificationPage(db, 'alice', { time: 1005, key: 'z' });
+  expect(older.readThrough).toBeNull();
+  await comment('arrived-later', 5000);
+  await db.prepare("INSERT INTO block VALUES('carol','alice',1)").run();
+  await markReadThrough(db, 'alice', page.readThrough!);
+  await markReadThrough(db, 'bob', page.readThrough! + 100);
+  expect(await unreadCount(db, 'alice')).toBe(1);
+  expect(
+    (await notificationPage(db, 'alice', null)).items
+      .filter((item) => item.unread)
+      .map((item) => item.key),
+  ).toEqual(['comment:arrived-later']);
+  // Hidden activity was not read, and the request is still undecided.
+  await db.prepare('DELETE FROM block').run();
+  expect(await unreadCount(db, 'alice')).toBe(3);
+  const again = await notificationPage(db, 'alice', null);
+  await Promise.all([
+    markReadThrough(db, 'alice', again.readThrough!),
+    markReadThrough(db, 'alice', again.readThrough!),
+  ]);
+  expect(await unreadCount(db, 'alice')).toBe(0);
+  expect((await notificationPage(db, 'alice', null)).readThrough).toBeNull();
+  expect(
+    await db
+      .prepare("SELECT status FROM follow WHERE follower_id='carol'")
+      .first('status'),
+  ).toBe('pending');
+  expect(
+    await db
+      .prepare(
+        "SELECT is_read FROM activity_read_state WHERE event_key='post:bobs'",
+      )
+      .first('is_read'),
+  ).toBe(0);
+});
+
 it('keeps grouped-like ordering and counts correct after blocks, inactivity, updates and unlikes', async () => {
   await photo('one');
   await photo('two');

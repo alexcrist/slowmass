@@ -5,6 +5,7 @@ import { chainResponse } from '../../pagination';
 import { memberGate } from '../../auth';
 import {
   markRead,
+  markReadThrough,
   dismissFollowBack,
   notificationPage,
   validNotificationKey,
@@ -71,6 +72,19 @@ notifications.get('/unread-count', async (c) => {
 });
 notifications.post('/read', bodyLimit({ maxSize: 6000 }), async (c) => {
   const body: unknown = await c.req.json().catch(() => null);
+  // Activity reads its whole list at once; content seen elsewhere sends items.
+  if (body && typeof body === 'object' && 'through' in body) {
+    const { through } = body;
+    if (
+      'items' in body ||
+      typeof through !== 'number' ||
+      !Number.isSafeInteger(through) ||
+      through <= 0
+    )
+      return c.json({ error: 'Invalid read receipts.' }, 400);
+    await markReadThrough(c.env.DB, c.get('userId'), through);
+    return c.json({ ok: true });
+  }
   if (
     !body ||
     typeof body !== 'object' ||

@@ -1,83 +1,60 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../api';
-import { dismissPushNotifications } from '../push';
-import { observeReadActivity, type ReadReceipt } from './visibility';
 
 const noChange = () => {};
+
+// Opening Activity reads everything in it, scrolled to or not, up to the
+// version its newest page reported (null when nothing is unread). Rereading
+// that page after new activity reports a newer version and reads that too.
+// The badge refresh that follows closes this device's alerts.
 export function useReadActivity(
-  items: (ReadReceipt & { unread: boolean })[] | undefined,
+  through: number | null,
   onChange: () => void = noChange,
 ) {
-  const list = useRef<HTMLUListElement>(null);
-  const [failure, setFailure] = useState<{
-    items: typeof items;
-    message: string;
-  } | null>(null);
+  const [failed, setFailed] = useState<number | null>(null);
   useEffect(() => {
-    if (!items || !list.current) return;
-    const elements = new Map<Element, ReadReceipt>();
-    for (const element of list.current.querySelectorAll(
-      '[data-notification-key]',
-    )) {
-      const item = items.find(
-        (item) => item.key === element.getAttribute('data-notification-key'),
-      );
-      if (item?.unread)
-        elements.set(element, { key: item.key, version: item.version });
-    }
-    if (!elements.size) return;
-    const queue = new Map<string, ReadReceipt>();
+    if (through === null) return;
     let disposed = false;
+    let sending = false;
+    let done = false;
     let timer: ReturnType<typeof setTimeout>;
-    let controller: AbortController | null = null;
     let retryDelay = 1000;
-    async function flush() {
-      if (disposed || controller || !queue.size) return;
+    async function send() {
+      clearTimeout(timer);
+      if (disposed || sending || done) return;
       if (document.visibilityState === 'hidden') return;
-      const batch = [...queue.values()].slice(0, 20);
-      controller = new AbortController();
-      const timeout = setTimeout(() => controller?.abort(), 15_000);
-      let delay = 0;
+      sending = true;
       try {
+        // Leaving Activity does not cancel this: it has already been opened.
         await api('/api/notifications/read', {
           method: 'POST',
-          body: JSON.stringify({ items: batch }),
-          signal: controller.signal,
+          body: JSON.stringify({ through }),
+          timeoutMs: 15_000,
         });
-        if (disposed) return;
-        for (const item of batch) queue.delete(item.key);
-        setFailure(null);
-        retryDelay = 1000;
+        done = true;
         onChange();
-        void dismissPushNotifications(batch).catch(() => {});
+        if (!disposed) setFailed(null);
       } catch {
         if (disposed) return;
-        setFailure({ items, message: 'Could not save read status. Retrying…' });
-        delay = retryDelay;
+        setFailed(through);
+        timer = setTimeout(() => void send(), retryDelay);
         retryDelay = Math.min(retryDelay * 2, 30_000);
       } finally {
-        clearTimeout(timeout);
-        controller = null;
-        if (!disposed && queue.size)
-          timer = setTimeout(() => void flush(), delay);
+        sending = false;
       }
     }
-    const stop = observeReadActivity(elements, (receipt) => {
-      queue.set(receipt.key, receipt);
-      clearTimeout(timer);
-      timer = setTimeout(() => void flush(), 0);
-    });
-    const resume = () => void flush();
+    const resume = () => void send();
+    resume();
     window.addEventListener('online', resume);
     document.addEventListener('visibilitychange', resume);
     return () => {
       disposed = true;
-      stop();
       clearTimeout(timer);
-      controller?.abort();
       window.removeEventListener('online', resume);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [items, onChange]);
-  return { list, readError: failure?.items === items ? failure?.message : '' };
+  }, [through, onChange]);
+  return failed !== null && failed === through
+    ? 'Could not save read status. Retrying…'
+    : '';
 }

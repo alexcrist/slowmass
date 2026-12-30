@@ -267,9 +267,6 @@ it('shows a new follower as a profile link without follow-request decisions', as
   );
   expect(renderer.root.findByType('a').props.href).toBe('#profile/bob');
   expect(renderer.root.findAllByType('button')).toHaveLength(0);
-  expect(
-    renderer.root.findByProps({ 'data-notification-key': 'follower:bob' }),
-  ).toBeDefined();
 });
 it.each(['follow', 'dismiss'] as const)(
   'handles follow-back %s, retries failures, and refreshes eligibility',
@@ -321,92 +318,31 @@ it.each(['follow', 'dismiss'] as const)(
     expect(visibleText()).toContain('started following you.');
   },
 );
-it('batches visible notification receipts, retries failure, and keeps seen requests actionable', async () => {
+it('reads all of Activity when it opens, retries failure, and keeps requests actionable', async () => {
   vi.useFakeTimers();
   const onChange = vi.fn();
-  let intersection: IntersectionObserverCallback;
-  const takeRecords = vi.fn(() => []);
-  vi.stubGlobal(
-    'IntersectionObserver',
-    class {
-      constructor(callback: IntersectionObserverCallback) {
-        intersection = callback;
-      }
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
-      takeRecords = takeRecords;
-    },
-  );
-  const elements = ['request:bob', 'likes:one', 'comment:two'].map((key) => ({
-    getAttribute: () => key,
-  }));
-  await act(async () => {
-    renderer = create(createElement(Notifications, { onChange }), {
-      createNodeMock: (node) =>
-        node.type === 'ul' ? { querySelectorAll: () => elements } : null,
-    });
-  });
-  await reply(pending('/api/notifications?'), {
-    items: [
-      {
-        key: 'request:bob',
-        kind: 'request',
-        handle: 'bob',
-        version: 1,
-        unread: true,
-        createdAt: 1,
-      },
-      {
-        key: 'likes:one',
-        kind: 'likes',
-        postId: 'one',
-        count: 2,
-        version: 2,
-        unread: true,
-        createdAt: 2,
-      },
-      {
-        key: 'comment:two',
-        kind: 'comment',
-        postId: 'two',
-        handle: 'bob',
-        body: 'Hi',
-        version: 3,
-        unread: true,
-        createdAt: 3,
-      },
-    ],
-    next: null,
-  });
-  expect(requests).toHaveLength(1);
-  await act(async () =>
-    intersection(
-      elements.slice(0, 2).map((target) => ({
-        target,
-        isIntersecting: true,
-        intersectionRatio: 1,
-      })) as unknown as IntersectionObserverEntry[],
-      {} as IntersectionObserver,
-    ),
-  );
-  await act(async () => vi.advanceTimersByTime(249));
-  expect(requests).toHaveLength(1);
-  await act(async () => vi.advanceTimersByTime(2));
-  const receipt = pending('/api/notifications/read');
-  const expected = {
-    items: [
-      { key: 'request:bob', version: 1 },
-      { key: 'likes:one', version: 2 },
-    ],
+  await mount(createElement(Notifications, { onChange }));
+  const request = {
+    key: 'request:bob',
+    kind: 'request',
+    handle: 'bob',
+    version: 1,
+    unread: true,
+    createdAt: 1,
   };
-  expect(JSON.parse(receipt.options!.body as string)).toEqual(expected);
+  await reply(pending('/api/notifications?'), {
+    items: [request],
+    next: 'older',
+    readThrough: 9,
+  });
+  const receipt = pending('/api/notifications/read');
+  expect(JSON.parse(receipt.options!.body as string)).toEqual({ through: 9 });
   await reply(receipt, {}, 503);
   expect(onChange).not.toHaveBeenCalled();
   expect(visibleText()).toContain('Could not save read status. Retrying…');
   await act(async () => vi.advanceTimersByTime(1000));
   const retry = pending('/api/notifications/read');
-  expect(JSON.parse(retry.options!.body as string)).toEqual(expected);
+  expect(JSON.parse(retry.options!.body as string)).toEqual({ through: 9 });
   await reply(retry, { ok: true });
   expect(onChange).toHaveBeenCalledTimes(1);
   expect(visibleText()).not.toContain('Could not save read status');
@@ -414,9 +350,38 @@ it('batches visible notification receipts, retries failure, and keeps seen reque
   await click('Accept');
   await reply(pending('/api/people/bob/accept'), { ok: true });
   expect(onChange).toHaveBeenCalledTimes(2);
-  expect(visibleText()).not.toContain('Loading notifications…');
   expect(visibleText()).not.toContain('requested to follow you.');
-  expect(renderer.root.findAllByType('img')).toHaveLength(2);
+  // Rereading with nothing unread sends nothing; newer activity is read too.
+  await reply(pending('/api/notifications?'), {
+    items: [],
+    next: null,
+    readThrough: null,
+  });
+  const reads = () =>
+    requests.filter((item) => item.path === '/api/notifications/read').length;
+  expect(reads()).toBe(2);
+});
+it('waits until Activity is visible to read it, and finishes after leaving', async () => {
+  const onChange = vi.fn();
+  Object.assign(document, { visibilityState: 'hidden' });
+  await mount(createElement(Notifications, { onChange }));
+  await reply(pending('/api/notifications?'), {
+    items: [],
+    next: null,
+    readThrough: 4,
+  });
+  expect(requests.some((item) => item.path === '/api/notifications/read')).toBe(
+    false,
+  );
+  Object.assign(document, { visibilityState: 'visible' });
+  await act(
+    async () => void document.dispatchEvent(new Event('visibilitychange')),
+  );
+  const receipt = pending('/api/notifications/read');
+  await act(async () => renderer.unmount());
+  expect(receipt.options?.signal?.aborted).not.toBe(true);
+  await reply(receipt, { ok: true });
+  expect(onChange).toHaveBeenCalledTimes(1);
 });
 function noLogin() {
   expect(renderer.root.findAllByType('form')).toHaveLength(0);
@@ -3246,9 +3211,6 @@ it('shows joined activity as a whole profile link with the private avatar', asyn
   });
   expect(row.props.href).toBe('#profile/bob');
   expect(row.findByType('img').props.src).toBe('/media/avatar/bob');
-  expect(
-    row.findByProps({ 'data-notification-key': 'joined:bob' }),
-  ).toBeDefined();
   expect(visibleText()).toContain('joined slowmass through your invitation');
   expect(
     renderer.root

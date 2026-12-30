@@ -143,7 +143,7 @@ export function Notifications({
     return () => document.removeEventListener('visibilitychange', returned);
   }, []);
   if (newest && stale) setStale(false);
-  const { list, readError } = useReadActivity(items, onChange);
+  const readError = useReadActivity(pages.readThrough, onChange);
   async function act(handle: string, action: 'accept' | 'deny' | 'request') {
     if (busy || loading) return;
     setBusy(true);
@@ -245,7 +245,7 @@ export function Notifications({
         </p>
       )}
       {!loading && items?.length === 0 && <p>No activity yet.</p>}
-      <ul className="notification-list" ref={list}>
+      <ul className="notification-list">
         {leading}
         {items?.map((item) => (
           <li key={item.key}>
@@ -265,7 +265,7 @@ export function Notifications({
                     decoding="async"
                   />
                   <div className="notification-content">
-                    <p data-notification-key={item.key}>{eventText(item)}</p>
+                    <p>{eventText(item)}</p>
                     <time dateTime={new Date(item.createdAt).toISOString()}>
                       {new Date(item.createdAt).toLocaleString()}
                     </time>
@@ -307,7 +307,7 @@ export function Notifications({
                   decoding="async"
                 />
                 <div className="notification-content">
-                  <p data-notification-key={item.key}>{eventText(item)}</p>
+                  <p>{eventText(item)}</p>
                   {(item.kind === 'event_message' ||
                     item.kind === 'event_like') &&
                     item.messageKind === 'message' && (
@@ -333,9 +333,7 @@ export function Notifications({
                   decoding="async"
                 />
                 <div className="notification-content">
-                  <p data-notification-key={item.key}>
-                    {item.handle} joined slowmass through your invitation.
-                  </p>
+                  <p>{item.handle} joined slowmass through your invitation.</p>
                   <time dateTime={new Date(item.createdAt).toISOString()}>
                     {new Date(item.createdAt).toLocaleString()}
                   </time>
@@ -357,7 +355,7 @@ export function Notifications({
                     decoding="async"
                   />
                   <div className="notification-content">
-                    <p data-notification-key={item.key}>
+                    <p>
                       {item.handle}{' '}
                       {item.kind === 'request'
                         ? 'requested to follow you.'
@@ -417,7 +415,7 @@ export function Notifications({
                 />
                 <div className="notification-content">
                   {item.kind === 'likes' ? (
-                    <p data-notification-key={item.key}>
+                    <p>
                       {item.count} {item.more && 'more '}
                       {item.count === 1
                         ? 'person likes'
@@ -425,7 +423,7 @@ export function Notifications({
                     </p>
                   ) : (
                     <>
-                      <p data-notification-key={item.key}>
+                      <p>
                         {item.handle}{' '}
                         {item.kind === 'comment_like'
                           ? 'likes your comment.'

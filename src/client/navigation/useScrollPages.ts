@@ -3,7 +3,12 @@ import { api } from '../api';
 import { forget, remember, remembered } from '../api/memory';
 import { pageScroller } from '../ui/page-frame';
 
-type Page<T> = { items: T[]; next: string | null };
+// Activity's newest page also says how far opening it reads.
+type Page<T> = {
+  items: T[];
+  next: string | null;
+  readThrough?: number | null;
+};
 // Reload the first `depth` pages as one cursor chain, or append the page after
 // a cursor. Reloading the chain keeps loaded pages contiguous after mutations.
 type Load = { depth: number } | { after: string };
@@ -181,6 +186,8 @@ export function useScrollPages<T>({
   const revalidate = () => setRequest({ depth });
   return {
     items,
+    // Null until a read settles; a remembered page's value was already used.
+    readThrough: (result && pages?.[0]?.readThrough) ?? null,
     depth,
     loading,
     // Only an appended page is loading; loaded items stay in place.

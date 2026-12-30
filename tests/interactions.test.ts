@@ -352,6 +352,10 @@ it('rejects malformed, unauthenticated and foreign-origin read receipts without 
     },
     { items: [{ key: 'bad', version: 1 }] },
     { items: [{ key: items[0].key, version: -1 }] },
+    { through: 0 },
+    { through: '1' },
+    { through: 1.5 },
+    { through: 1, items },
     { items: [{ key: items[0].key, version: Number.MAX_SAFE_INTEGER + 1 }] },
   ])
     expect(
@@ -376,7 +380,24 @@ it('rejects malformed, unauthenticated and foreign-origin read receipts without 
       )
     ).status,
   ).toBe(403);
+  const { readThrough } = (await (
+    await runtime.request('alice', '/api/notifications?')
+  ).json()) as { readThrough: number };
+  const through = { through: readThrough };
+  for (const [actor, status] of [
+    ['bob', 200],
+    [null, 401],
+  ] as const)
+    expect(
+      (await runtime.request(actor, '/api/notifications/read', 'POST', through))
+        .status,
+    ).toBe(status);
   expect(await unread()).toBe(1);
+  expect(
+    (await runtime.request('alice', '/api/notifications/read', 'POST', through))
+      .status,
+  ).toBe(200);
+  expect(await unread()).toBe(0);
 });
 it('paginates mixed activity with tied timestamps and keeps older pages available', async () => {
   const ids = Array.from({ length: 25 }, () => crypto.randomUUID());
