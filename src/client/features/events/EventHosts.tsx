@@ -69,7 +69,8 @@ export function EventHosts({
     <Dialog title="Hosts" busy={busy} onClose={onClose}>
       <div className="event-host-manager">
         <p className="field-help">
-          Hosts can edit the event and invite people. Changes save immediately.
+          Hosts can edit the event and invite people. Changes save immediately.{' '}
+          <strong>To invite guests, text them the event link instead.</strong>
         </p>
         <section
           className="event-host-group"
@@ -138,17 +139,18 @@ export function EventHosts({
         >
           <div className="event-host-group-heading">
             <h3 id={`${field}-invited`}>
-              Invited <span className="event-list-meta">{pending.length}</span>
+              Asked to host{' '}
+              <span className="event-list-meta">{pending.length}</span>
             </h3>
             <span className="event-list-meta">Waiting to accept</span>
           </div>
           <div className="event-host-card">
             {pending.length === 0 && (
-              <p className="event-host-notice">No pending invitations.</p>
+              <p className="event-host-notice">No one waiting to accept.</p>
             )}
             <ul
               className="event-guest-list event-host-list"
-              aria-label="Pending host invitations"
+              aria-label="People asked to host"
             >
               {pending.map((member) => (
                 <li key={member.id}>
@@ -164,7 +166,7 @@ export function EventHosts({
                   <button
                     type="button"
                     className="compact-button"
-                    aria-label={`Cancel invitation for ${member.displayName}`}
+                    aria-label={`Cancel request to ${member.displayName}`}
                     disabled={busy}
                     onClick={() =>
                       void run(
@@ -178,7 +180,7 @@ export function EventHosts({
                       )
                     }
                   >
-                    <span>Cancel invite</span>
+                    <span>Cancel</span>
                   </button>
                 </li>
               ))}
@@ -191,7 +193,7 @@ export function EventHosts({
         >
           <div className="event-host-group-heading">
             <h3 id={`${field}-invite`}>
-              <label htmlFor={field}>Invite a host</label>
+              <label htmlFor={field}>Add a host</label>
             </h3>
             <span className="event-list-meta">
               {spotsLeft} of {maxHosts} spots left
@@ -223,8 +225,8 @@ export function EventHosts({
             </form>
             {full && (
               <p className="event-host-notice" role="status">
-                An event can have up to {maxHosts} hosts, including pending
-                invitations.
+                An event can have up to {maxHosts} hosts, including people asked
+                to host.
               </p>
             )}
             <HostCandidates
@@ -333,11 +335,11 @@ function HostCandidates({
             <button
               type="button"
               className="compact-button primary-button"
-              aria-label={`Invite ${member.displayName} to co-host`}
+              aria-label={`Ask ${member.displayName} to co-host`}
               disabled={disabled || full || revalidating}
               onClick={() => onInvite(member)}
             >
-              <span>Invite</span>
+              <span>Ask</span>
             </button>
           </li>
         ))}

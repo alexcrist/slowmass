@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { api, jsonRequest } from '../../api';
+import { remember } from '../../api/memory';
 import { InlineField, oneLine } from '../../ui/InlineField';
 import { PHOTO_ACCEPT } from '../../images/decode';
 import {
@@ -292,7 +293,11 @@ export function EventForm({
               });
           },
         });
-      if (!request.signal.aborted) onSaved(id);
+      if (!request.signal.aborted) {
+        // The new event's page opens Invite people once.
+        if (!event) remember('event-created', id);
+        onSaved(id);
+      }
     } catch (failure) {
       if (!request.signal.aborted)
         setError(

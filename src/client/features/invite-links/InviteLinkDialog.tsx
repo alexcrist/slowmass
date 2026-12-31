@@ -38,7 +38,7 @@ export function InviteLinkDialog({ onClose }: { onClose: () => void }) {
             Send the link to your friends to invite them to slowmass. This link
             works for the next 7 days.
           </p>
-          <CopyLink url={link.url} label="Invite link" />
+          <CopyLink url={link.url} name="invite link" />
         </>
       ) : error ? (
         <>

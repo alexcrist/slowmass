@@ -119,7 +119,10 @@ const confirmation = () =>
     .findAllByType('h2')
     .some(
       (node) =>
-        node.children.join('') === 'Open the sign-in link in your email.',
+        node.children.join('') ===
+        (location.hash.startsWith('#event/')
+          ? 'Open the link in your email to see the event.'
+          : 'Open the sign-in link in your email.'),
     );
 async function openSignIn(
   kind: 'regular' | 'invite' | 'event' = 'regular',

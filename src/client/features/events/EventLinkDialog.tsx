@@ -1,7 +1,7 @@
 import { Dialog } from '../../ui/Dialog';
 import { CopyLink } from '../../ui/CopyLink';
 
-// The event's one URL with a copy button.
+// Copies the event's one URL, which also lets people join slowmass.
 export function EventLinkDialog({
   url,
   onClose,
@@ -10,11 +10,11 @@ export function EventLinkDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog title="Event link" onClose={onClose}>
+    <Dialog title="Invite people" onClose={onClose}>
       <p className="event-link-description">
-        Send the link to your friends to invite them.
+        Text the event link to anyone. It works even if they’re not on slowmass.
       </p>
-      <CopyLink url={url} label="Event link" />
+      <CopyLink url={url} name="event link" />
     </Dialog>
   );
 }

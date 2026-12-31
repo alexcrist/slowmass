@@ -418,13 +418,8 @@ export function Welcome() {
                     <p className="status-copy">
                       {checked?.open === false
                         ? 'This event isn’t taking new members. If you already use slowmass, sign in to see the details.'
-                        : googleAvailable
-                          ? 'Sign in to see details and RSVP.'
-                          : 'Enter your email to see details and RSVP.'}
+                        : 'Enter your email to see details and RSVP.'}
                     </p>
-                    {checked?.open && !googleAvailable && (
-                      <p className="status-copy">We’ll send a sign-in link.</p>
-                    )}
                   </div>
                 )}
               </>
@@ -490,7 +485,9 @@ export function Welcome() {
             ) : sent ? (
               <div>
                 <h2 ref={confirmationHeading} tabIndex={-1}>
-                  Open the sign-in link in your email.
+                  {working?.kind === 'event'
+                    ? 'Open the link in your email to see the event.'
+                    : 'Open the sign-in link in your email.'}
                 </h2>
                 <p className="status-copy">
                   Check <strong>{email.trim().toLowerCase()}</strong>, including
@@ -566,7 +563,9 @@ export function Welcome() {
                         label={
                           busy && !googleBusy
                             ? 'Requesting your link…'
-                            : 'Send sign-in link'
+                            : working?.kind === 'event'
+                              ? 'Send link'
+                              : 'Send sign-in link'
                         }
                         busy={busy}
                       />

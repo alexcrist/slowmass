@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EventTheme } from './EventTheme';
 import { api, jsonRequest } from '../../api';
 import { useApiResource } from '../../api/useApiResource';
+import { forget, remembered } from '../../api/memory';
 import { eventPath } from './paths';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { OverflowMenu } from '../../ui/OverflowMenu';
@@ -160,7 +161,7 @@ export function EventPage({
     | 'calendar'
     | 'decline-hosting'
     | null
-  >(null);
+  >(() => (remembered<string>('event-created') === id ? 'link' : null));
   const [messageId] = useState(() => crypto.randomUUID());
   const [updateBlastsSent, setUpdateBlastsSent] = useState(0);
   const event = data?.event;
@@ -177,6 +178,11 @@ export function EventPage({
       : null,
   );
   const url = event?.url;
+  // Creating an event opens Invite people the first time its page loads.
+  useEffect(() => {
+    if (url && remembered<string>('event-created') === id)
+      forget('event-created');
+  }, [id, url]);
   // Show the shareable URL in the address bar, so copying it works too.
   useEffect(() => {
     if (!url) return;
@@ -366,17 +372,6 @@ export function EventPage({
       {hostControls && (
         // Where guests see the RSVP bar, hosts keep their controls.
         <div className="event-host-bar" role="group" aria-label="Host controls">
-          {managing && (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              disabled={busy}
-              onClick={() => setDialog('update-blast')}
-            >
-              <BlastIcon />
-              Send email blast
-            </button>
-          )}
           {sharing && (
             <button
               type="button"
@@ -387,6 +382,17 @@ export function EventPage({
             >
               <MailIcon />
               <span aria-hidden="true">Invite</span>
+            </button>
+          )}
+          {managing && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => setDialog('update-blast')}
+            >
+              <BlastIcon />
+              Email blast
             </button>
           )}
           {managing && (

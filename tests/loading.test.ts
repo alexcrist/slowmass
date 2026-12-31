@@ -781,10 +781,7 @@ it('shows your invite link with a copy button from the mail icon on your profile
   expect(visibleText()).toContain(
     'Send the link to your friends to invite them to slowmass.',
   );
-  expect(
-    renderer.root.findByProps({ 'aria-label': 'Invite link' }).props.value,
-  ).toBe(url);
-  await click('Copy');
+  await click('Copy invite link');
   expect(writeText).toHaveBeenCalledWith(url);
   expect(visibleText()).toContain('Link copied.');
 });

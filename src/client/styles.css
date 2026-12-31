@@ -2362,6 +2362,8 @@ img.composer-avatar {
    small capitals; Past is set off by a divider. */
 .event-group {
   display: grid;
+  /* A one-line location must be cut off, not widen its row past the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-bottom: 24px;
 }
@@ -2384,6 +2386,7 @@ img.composer-avatar {
 /* Each upcoming event is a compact row painted in its event's theme. */
 .event-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -3479,17 +3482,15 @@ button.event-guest-more:hover {
 }
 .link-copy {
   display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-}
-.link-copy input {
-  flex: 1;
-  min-width: 0;
   margin: 0;
 }
-.link-copy .primary-button {
-  flex: none;
-  width: auto;
-  margin: 0;
+.link-copy svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 .event-host-invite {
   margin: 0 0 16px;

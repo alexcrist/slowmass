@@ -7,7 +7,7 @@ import {
   type ReactTestRendererJSON,
 } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { forget } from '../src/client/api/memory';
+import { forget, remember, remembered } from '../src/client/api/memory';
 import { Welcome } from '../src/client/features/welcome/Welcome';
 import { MemberApp } from '../src/client/features/people/MemberApp';
 import { HeaderActions } from '../src/client/features/people/MemberNavigation';
@@ -22,6 +22,7 @@ import {
   fromZoned,
   zoneName,
 } from '../src/client/features/events/time';
+import { CopyLink } from '../src/client/ui/CopyLink';
 import { AvatarForm } from '../src/client/features/avatars/AvatarForm';
 import { EventPreview } from '../src/client/features/events/EventPreview';
 import {
@@ -349,6 +350,7 @@ it('previews creation appearance locally and preserves it through cover retries'
   expect(changedPhoto.options?.headers).not.toEqual(photo.options?.headers);
   await reply(changedPhoto, { ok: true });
   expect(saved).toHaveBeenCalledExactlyOnceWith(changedBody.id);
+  expect(remembered('event-created')).toBe(changedBody.id);
   expect(requests.some((request) => request.path.endsWith('/appearance'))).toBe(
     false,
   );
@@ -1056,7 +1058,9 @@ it.each(['path', 'fragment'])(
       errorCallbackURL: '/?error=event',
       metadata: { eventLink: token },
     });
-    expect(visibleText()).toContain('Open the sign-in link in your email.');
+    expect(visibleText()).toContain(
+      'Open the link in your email to see the event.',
+    );
   },
 );
 
@@ -1174,6 +1178,7 @@ it('edits details silently in the event time zone', async () => {
   expect(visibleText()).not.toMatch(/notif(?:y|ies|ication)/i);
   await reply(patch, { ok: true });
   expect(saved).toHaveBeenCalledWith(id);
+  expect(remembered('event-created')).toBeUndefined();
 });
 
 it('creates an event on a preview of its page, edited in place', async () => {
@@ -1295,7 +1300,7 @@ it.each([true, false])(
       items: [],
       next: null,
     });
-    await click('Send email blast');
+    await click('Email blast');
     expect(visibleText()).toContain(
       '1 person who answered and the other hosts',
     );
@@ -1381,7 +1386,7 @@ it.each([true, false])(
 it('starts a new update blast attempt when its message changes after failure', async () => {
   await mount(createElement(EventPage, { id, linkProfiles: true }));
   await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
-  await click('Send email blast');
+  await click('Email blast');
   const fieldId = renderer.root.findByType('dialog').findByType('textarea')
     .props.id;
   await type(fieldId, 'First update');
@@ -1417,7 +1422,7 @@ it.each([
       expect(
         renderer.root.findAllByProps({ 'aria-label': 'Host controls' }),
       ).toHaveLength(0);
-    expect(visibleText()).not.toContain('Send email blast');
+    expect(visibleText()).not.toContain('Email blast');
   },
 );
 
@@ -1520,12 +1525,13 @@ it.each([
     expect(visibleText()).not.toContain('Edit hosts');
     await click('Invite people');
     expect(visibleText()).toContain(
-      'Send the link to your friends to invite them.',
+      'It works even if they’re not on slowmass.',
     );
-    expect(
-      renderer.root.findByProps({ 'aria-label': 'Event link' }).props.value,
-    ).toBe(url);
-    await click('Copy');
+    // The link itself only shows if copying fails.
+    const field = () =>
+      renderer.root.findAllByProps({ 'aria-label': 'Your event link' });
+    expect(field()).toHaveLength(0);
+    await click('Copy event link');
     expect(writeText).toHaveBeenCalledWith(url);
     expect(visibleText()).toContain('Link copied.');
 
@@ -1536,10 +1542,30 @@ it.each([
     await mount(createElement(EventPage, { id, linkProfiles: true }));
     await reply(pending(`/api/events/${id}`), { event: view({ viewer }) });
     await click('Invite people');
-    await click('Copy');
+    await click('Copy event link');
     expect(visibleText()).toContain('Couldn’t copy the link.');
+    expect(field()[0].props.value).toBe(url);
   },
 );
+
+it('opens Invite people only the first time a created event loads', async () => {
+  const dialogs = () =>
+    renderer.root
+      .findAllByType('dialog')
+      .filter((dialog) => dialog.findAllByType(CopyLink).length > 0);
+  remember('event-created', id);
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  await reply(pending(`/api/events/${id}`), { event: view({ viewer: host }) });
+  expect(dialogs()).toHaveLength(1);
+  await click('Close invite people');
+  expect(dialogs()).toHaveLength(0);
+
+  await act(async () => renderer.unmount());
+  // Returning shows the remembered page at once.
+  await mount(createElement(EventPage, { id, linkProfiles: true }));
+  expect(button('Invite people')).toBeDefined();
+  expect(dialogs()).toHaveLength(0);
+});
 
 it('searches connections and invites members to co-host without email', async () => {
   await mount(
@@ -1562,7 +1588,7 @@ it('searches connections and invites members to co-host without email', async ()
     items: [bob],
     next: null,
   });
-  await click('Invite Bob to co-host');
+  await click('Ask Bob to co-host');
   const added = pending(`/api/events/${id}/hosts`);
   expect(added.options?.method).toBe('POST');
   expect(JSON.parse(String(added.options?.body))).toEqual({ userId: 'bob' });
@@ -1573,7 +1599,7 @@ it('searches connections and invites members to co-host without email', async ()
   });
   expect(visibleText()).toContain('Pending');
   expect(visibleText()).not.toContain('bob@example.com');
-  await click('Cancel invitation for Bob');
+  await click('Cancel request to Bob');
   const removed = pending(`/api/events/${id}/hosts`);
   expect(removed.options?.method).toBe('DELETE');
   expect(JSON.parse(String(removed.options?.body))).toEqual({ userId: 'bob' });
@@ -1608,13 +1634,13 @@ it('offers retry after connection loading fails, appends more, and ignores an in
     'after=bob',
   );
   // Loaded connections stay invitable while the next page loads.
-  expect(button('Invite Bob to co-host').props.disabled).toBe(false);
+  expect(button('Ask Bob to co-host').props.disabled).toBe(false);
   await reply(pending(`/api/events/${id}/host-candidates`), {
     items: [{ id: 'cat', handle: 'cat', displayName: 'Cat', hasAvatar: true }],
     next: null,
   });
   expect(visibleText()).toContain('Cat');
-  await click('Invite Bob to co-host');
+  await click('Ask Bob to co-host');
   const request = pending(`/api/events/${id}/hosts`);
   await act(async () => renderer.unmount());
   expect(request.options?.signal?.aborted).toBe(true);
@@ -1633,14 +1659,14 @@ it('keeps the event draft and invitation available after a failed host mutation'
     items: [bob],
     next: null,
   });
-  await click('Invite Bob to co-host');
+  await click('Ask Bob to co-host');
   expect(button('Done').props.disabled).toBe(true);
   expect(button('Close hosts').props.disabled).toBe(true);
   await reply(pending(`/api/events/${id}/hosts`), { error: 'Try later' }, 503);
   expect(visibleText()).toContain('Try later');
-  expect(button('Invite Bob to co-host').props.disabled).toBe(false);
+  expect(button('Ask Bob to co-host').props.disabled).toBe(false);
   expect(
-    renderer.root.findByProps({ 'aria-label': 'Pending host invitations' })
+    renderer.root.findByProps({ 'aria-label': 'People asked to host' })
       .children,
   ).toHaveLength(0);
   await click('Done');
@@ -1660,7 +1686,7 @@ it.each(['Done', 'Close hosts'])(
     });
     await type('event-title', 'Draft title');
     await click('Add hosts');
-    expect(visibleText()).toContain('No pending invitations.');
+    expect(visibleText()).toContain('No one waiting to accept.');
     const bob = {
       id: 'bob',
       handle: 'bob',
@@ -1671,7 +1697,7 @@ it.each(['Done', 'Close hosts'])(
       items: [bob],
       next: null,
     });
-    await click('Invite Bob to co-host');
+    await click('Ask Bob to co-host');
     await reply(pending(`/api/events/${id}/hosts`), { ok: true });
     const writes = requests.filter(
       (request) => request.options?.method === 'POST',
@@ -1789,8 +1815,8 @@ it('gives hosts a controls bar in place of the pinned RSVP bar', async () => {
   const bar = renderer.root.findByProps({ 'aria-label': 'Host controls' });
   expect(
     bar.findAllByType('button').map((item) => item.props['aria-label']),
-  ).toEqual([undefined, 'Invite people', 'Edit event', 'More event options']);
-  expect(labelText(bar.findAllByType('button')[0])).toBe('Send email blast');
+  ).toEqual(['Invite people', undefined, 'Edit event', 'More event options']);
+  expect(labelText(bar.findAllByType('button')[1])).toBe('Email blast');
   const rsvp = renderer.root.findByProps({
     className: 'event-section event-rsvp',
   });
